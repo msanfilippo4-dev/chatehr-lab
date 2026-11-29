@@ -98,7 +98,7 @@ export default async function EhrgoMaterialsPage() {
 
         <section className="materials-section" aria-labelledby="practice-heading">
           <h2 id="practice-heading">Additional practice</h2>
-          <p>Terminology, patient identity, and implementation resources for course demonstrations and optional practice. The implementation example supports practice; use the Crescent Health instructions for your graded paper.</p>
+          <p>Terminology, patient identity, and implementation resources for course demonstrations and optional practice. For your graded paper, see the <Link href="/crescent">Crescent Health case and instructions</Link>.</p>
           <div className="materials-grid">
             {EHRGO_ACTIVITIES.filter((item) => item.category === "practice").map((item) => <Activity key={item.id} activity={item} instructor={instructor} uploads={uploads} />)}
           </div>

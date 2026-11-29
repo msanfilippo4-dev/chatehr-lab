@@ -52,7 +52,10 @@ export function NavRail({ role, view, visible, counts, open, onNavigate }: Props
                 </li>
               ))}
               {group.label === "Course" && (
-                <li><a href="/ehrgo"><Icon name="book" /><span className="rail-label">EHR Go materials</span></a></li>
+                <>
+                  <li><a href="/ehrgo"><Icon name="book" /><span className="rail-label">EHR Go materials</span></a></li>
+                  <li><a href="/crescent"><Icon name="book" /><span className="rail-label">Crescent Health case</span></a></li>
+                </>
               )}
             </ul>
           </div>
