@@ -80,6 +80,7 @@ export function Gradebook({ courseRole, onPreview }: { courseRole: CourseRole; o
         <label className="field"><span><input type="checkbox" checked={includeTest} onChange={(e) => setIncludeTest(e.target.checked)} /> Show test accounts</span></label>
         <div className="button-row"><a className="buttonlike" href={`/api/instructor/export?format=blackboard&assignment=all&scale=rubric`}>Export CSV (0–100)</a><a className="buttonlike" href={`/api/instructor/export?format=blackboard&assignment=all&scale=course`}>Export CSV (course %)</a><button onClick={load}>Refresh</button></div>
       </div>
+      <p className="help"><a href="/grades">Open the class grades-to-date table</a></p>
       {assignment && <p className="help">Due {assignment.dueLabel} · FordMS assignments share {FORDMS_CATEGORY_SHARE}% of the course grade equally ({assignment.weightPercent}% each) · release state {assignment.releaseState}.</p>}
       {notice && <p className="form-message success" role="status">{notice}</p>}
       {error && <p className="form-message error" role="alert">{error}</p>}

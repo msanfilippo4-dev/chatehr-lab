@@ -213,7 +213,7 @@ export interface StudentContext {
 }
 
 /** Everything a student request needs, with expired attempts finalized. */
-export async function loadStudentContext(admin: AdminClient, email: string, now = Date.now()): Promise<StudentContext> {
+export async function loadStudentContext(admin: AdminClient, email: string, now = Date.now(), options: { finalizeAttempts?: boolean } = {}): Promise<StudentContext> {
   const schema = await detectQuizSchema(admin, now);
   const [settings, extensions, rows] = await Promise.all([
     loadSettings(admin, schema),
@@ -221,7 +221,7 @@ export async function loadStudentContext(admin: AdminClient, email: string, now 
     loadAttemptRows(admin, schema, { email }),
   ]);
   const classQuizzes = effectiveQuizzes(settings, schema);
-  const attempts = await finalizeExpired(admin, rows, classQuizzes, extensions, now);
+  const attempts = options.finalizeAttempts === false ? rows : await finalizeExpired(admin, rows, classQuizzes, extensions, now);
   const quizzes = classQuizzes.map((quiz) => studentQuiz(quiz, extensionFor(extensions, email, quiz.week)));
   return { schema, quizzes, attempts, now };
 }
@@ -568,7 +568,7 @@ export interface ClassContext {
 }
 
 /** Whole-class state for instructor views and exports (finalizes expired attempts). */
-export async function loadClassContext(admin: AdminClient, options: { includeTest?: boolean; week?: number; now?: number } = {}): Promise<ClassContext> {
+export async function loadClassContext(admin: AdminClient, options: { includeTest?: boolean; week?: number; now?: number; finalizeAttempts?: boolean } = {}): Promise<ClassContext> {
   const now = options.now ?? Date.now();
   const schema = await detectQuizSchema(admin, now);
   const [settings, extensions, rows, students] = await Promise.all([
@@ -578,7 +578,7 @@ export async function loadClassContext(admin: AdminClient, options: { includeTes
     loadQuizStudents(admin, Boolean(options.includeTest)),
   ]);
   const quizzes = effectiveQuizzes(settings, schema);
-  const attempts = await finalizeExpired(admin, rows, quizzes, extensions, now);
+  const attempts = options.finalizeAttempts === false ? rows : await finalizeExpired(admin, rows, quizzes, extensions, now);
   return { schema, settings, quizzes, extensions, attempts, students, now };
 }
 
