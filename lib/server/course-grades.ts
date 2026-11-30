@@ -104,12 +104,12 @@ function makeRecord(input: {
   const quizComponent = {
     label: "Graded quizzes", weight: weight.quizzes,
     score: published?.quizzes ?? (finalizedQuizCount ? quiz?.score ?? null : null),
-    status: published ? "Published curve" : quizStatus,
+    status: published ? "Curved" : quizStatus,
   };
   const participationComponent = {
     label: "Participation and breakouts", weight: weight.participation,
     score: published?.participation ?? null,
-    status: published ? "Published curve · 75% polls / 25% breakouts" : "Instructor score pending",
+    status: published ? "Curved · 75% polls / 25% breakouts" : "Instructor score pending",
   };
   const outside: GradeComponent[] = [
     { label: "AI project concept brief", weight: weight.aiBrief, score: null, status: "Score not recorded in FordMS" },
