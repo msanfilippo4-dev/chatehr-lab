@@ -22,7 +22,6 @@ interface AssignmentResult {
 
 interface Participation {
   responses: number | null;
-  breakoutSaves: number | null;
 }
 
 function unavailable(source: string) {
@@ -34,35 +33,20 @@ function unavailable(source: string) {
 
 async function participationFor(admin: AdminClient, email?: string) {
   let responses = admin.from("ehr_live_poll_responses").select("session_id,poll_id,email");
-  let breakouts = admin.from("ehr_breakout_submissions").select("week,room,editors");
-  if (email) {
-    responses = responses.eq("email", email);
-    breakouts = breakouts.contains("editors", [email]);
+  if (email) responses = responses.eq("email", email);
+  const totals = new Map<string, number>();
+  try {
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await responses.order("session_id").order("poll_id").order("email").range(from, from + 499);
+      if (error) throw error;
+      for (const row of data) totals.set(row.email, (totals.get(row.email) ?? 0) + 1);
+      if (data.length < 500) break;
+    }
+    return (student: string): Participation => ({ responses: totals.get(student) ?? 0 });
+  } catch (error) {
+    unavailable("live responses")(error);
+    return (_student: string): Participation => ({ responses: null });
   }
-  const pollResults = new Map<string, number>();
-  const breakoutResults = new Map<string, number>();
-  const [pollRows, breakoutRows] = await Promise.all([
-    (async () => {
-      for (let from = 0; ; from += 500) {
-        const { data, error } = await responses.order("session_id").order("poll_id").order("email").range(from, from + 499);
-        if (error) throw error;
-        for (const row of data) pollResults.set(row.email, (pollResults.get(row.email) ?? 0) + 1);
-        if (data.length < 500) return pollResults;
-      }
-    })().catch(unavailable("live responses")),
-    (async () => {
-      for (let from = 0; ; from += 500) {
-        const { data, error } = await breakouts.order("week").order("room").range(from, from + 499);
-        if (error) throw error;
-        for (const row of data) for (const editor of new Set<string>(row.editors)) breakoutResults.set(editor, (breakoutResults.get(editor) ?? 0) + 1);
-        if (data.length < 500) return breakoutResults;
-      }
-    })().catch(unavailable("breakout submissions")),
-  ]);
-  return (student: string): Participation => ({
-    responses: pollRows ? pollRows.get(student) ?? 0 : null,
-    breakoutSaves: breakoutRows ? breakoutRows.get(student) ?? 0 : null,
-  });
 }
 
 function makeRecord(input: {
@@ -112,14 +96,14 @@ function makeRecord(input: {
     status: published ? "Curved · 75% polls / 25% breakouts" : "Instructor score pending",
   };
   const outside: GradeComponent[] = [
-    { label: "AI project concept brief", weight: weight.aiBrief, score: null, status: "Score not recorded in FordMS" },
+    { label: "AI project concept brief", weight: weight.aiBrief, score: published?.conceptBrief ?? null, status: published?.conceptBrief != null ? "Graded · team submission" : "Score not recorded in FordMS" },
     { label: "AI project final package and demonstration", weight: weight.aiFinal, score: null, status: "Score not recorded in FordMS" },
     { label: "Crescent Health paper", weight: weight.crescentPaper, score: null, status: "Score not recorded in FordMS" },
     { label: "Crescent Health presentation", weight: weight.crescentPresentation, score: null, status: "Score not recorded in FordMS" },
   ];
   const components = [...fordms, ...applied, quizComponent, participationComponent, ...outside];
   return {
-    email, name, components, fordms, applied, quiz: quizComponent, participation, publishedAsOf: published?.asOf ?? null,
+    email, name, components, fordms, applied, quiz: quizComponent, participation, breakoutWeeks: published?.breakoutWeeks ?? null, publishedAsOf: published?.asOf ?? null,
     quizWeeks: quiz?.weeks.map((item) => ({ ...item, dropped: item.week === quiz.droppedWeek })) ?? [],
     total: gradeToDate(components),
   };

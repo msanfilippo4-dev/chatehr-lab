@@ -12,11 +12,13 @@ const scores = z.object({
     email: z.string().email().endsWith("@fordham.edu").toLowerCase(),
     quizzes: score,
     participation: score,
+    breakoutWeeks: z.array(z.number().int().positive()).optional(),
+    conceptBrief: score.optional(),
     ehrGo: z.array(z.object({ submissionId: z.string().uuid(), score, feedback: z.string() }).strict()).optional(),
   }).strict()),
 }).strict().refine(({ students }) => new Set(students.map(({ email }) => email)).size === students.length);
 
-export type PublishedCourseScores = Pick<z.infer<typeof scores>["students"][number], "quizzes" | "participation" | "ehrGo"> & { asOf: string };
+export type PublishedCourseScores = Pick<z.infer<typeof scores>["students"][number], "quizzes" | "participation" | "ehrGo" | "breakoutWeeks" | "conceptBrief"> & { asOf: string };
 
 /** The caller has already verified the course session. Student requests return only their own scores. */
 export async function loadPublishedCourseScores(admin: AdminClient, email?: string): Promise<Map<string, PublishedCourseScores>> {

@@ -52,7 +52,7 @@ function Roster({ records }: { records: CourseGradeRecord[] }) {
         <thead><tr>
           <th scope="col">Student</th><th scope="col">Scored average</th><th scope="col">Scored course weight</th>
           <th scope="col">Whole-percent preview</th><th scope="col">Quizzes</th><th scope="col">FordMS submissions</th>
-          <th scope="col">EHR Go receipts</th><th scope="col">Live responses</th><th scope="col">Breakout submissions edited</th>
+          <th scope="col">EHR Go receipts</th><th scope="col">Live responses</th><th scope="col">Breakout weeks credited</th>
         </tr></thead>
         <tbody>{records.map((record, index) => <tr key={record.email}>
           <th scope="row"><a href={`#student-${index + 1}`}>{record.name || record.email}</a></th>
@@ -60,7 +60,7 @@ function Roster({ records }: { records: CourseGradeRecord[] }) {
           <td>{percentage(record.total.rounded)}</td><td>{percentage(record.quiz.score)}</td>
           <td>{record.fordms.filter((item) => item.score != null || ["Revision requested", "Submitted · awaiting score"].includes(item.status)).length}/{record.fordms.length} received</td>
           <td>{record.applied.some((item) => item.status === "Receipts unavailable") ? "Unavailable" : `${record.applied.filter((item) => item.status.startsWith("Answer sheet received")).length}/${record.applied.length}`}</td>
-          <td>{record.participation.responses ?? "Unavailable"}</td><td>{record.participation.breakoutSaves ?? "Unavailable"}</td>
+          <td>{record.participation.responses ?? "Unavailable"}</td><td>{record.breakoutWeeks?.length ?? "Pending"}</td>
         </tr>)}</tbody>
       </table>
     </div>
@@ -106,7 +106,7 @@ function Breakdown({ record }: { record: CourseGradeRecord }) {
       <h3>Participation recorded in course slides</h3>
       <dl>
         <div><dt>Live poll and text responses</dt><dd>{record.participation.responses ?? "Unavailable"}</dd></div>
-        <div><dt>Breakout submissions edited</dt><dd>{record.participation.breakoutSaves ?? "Unavailable"}</dd></div>
+        <div><dt>Breakout weeks credited</dt><dd>{record.breakoutWeeks?.length ?? "Pending"}</dd></div>
       </dl>
       <p className="grades-hint">Group contributions, peer feedback and activities completed outside the course slides may be reviewed separately.</p>
     </section>
