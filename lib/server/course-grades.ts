@@ -69,6 +69,8 @@ function makeRecord(input: {
     return { label: `${assignment.id.replace(/^FORDMS-/, "")} · ${assignment.shortTitle}`, weight: assignment.weightPercent, score: adjusted ? 80 : score, status: adjusted ? `Graded · 80% floor (rubric ${score}%)` : status };
   });
   const activities = EHRGO_ACTIVITIES.filter((activity) => activity.category === "assigned");
+  // The syllabus counts three EHR Go activities equally within the 12% share. Activity 2 has no FordMS receipt type yet.
+  const perActivity = weight.ehrGo / 3;
   const applied: GradeComponent[] = activities.map((activity) => {
     const latest = ehrGo?.find((receipt) => receipt.activityId === activity.id);
     const grade = latest && published?.ehrGo?.find((item) => item.submissionId === latest.id);
@@ -76,11 +78,12 @@ function makeRecord(input: {
       : ehrGo == null ? "Receipts unavailable" : latest ? "Answer sheet received · awaiting score" : "No FordMS answer sheet";
     return {
       label: `EHR Go ${activity.id === "74" ? "Activity 1" : "Activity 3"} · ${activity.title}`,
-      weight: weight.ehrGo / activities.length,
+      weight: perActivity,
       score: grade?.score ?? null,
       status,
     };
   });
+  applied.splice(1, 0, { label: "EHR Go Activity 2 · Data querying and analytics", weight: perActivity, score: null, status: "Score not recorded in FordMS" });
   const finalizedQuizCount = quiz?.weeks.filter(({ best }) => best != null).length ?? 0;
   const quizStatus = quiz == null ? "Quiz records unavailable" : finalizedQuizCount
     ? `${finalizedQuizCount}/${quiz.weeks.length} submitted${quiz.droppedWeek == null ? "" : ` · Week ${quiz.droppedWeek} dropped`}`
