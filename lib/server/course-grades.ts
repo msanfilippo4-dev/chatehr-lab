@@ -7,6 +7,7 @@ import { loadEffectiveAssignments } from "./config";
 import { createCourseAdminClient, type AdminClient } from "./course-db";
 import { EHRGO_ACTIVITIES } from "./ehrgo";
 import { listEhrgoSubmissions } from "./ehrgo-submissions";
+import { loadPublishedCourseScores, type PublishedCourseScores } from "./published-course-scores";
 import { classResults, loadClassContext, loadStudentContext, studentList } from "./quiz-store";
 import type { CategoryScore } from "./quizzes";
 import { loadRoster } from "./roster";
@@ -72,8 +73,9 @@ function makeRecord(input: {
   quiz: CategoryScore | null;
   ehrGo: EhrgoSubmission[] | null;
   participation: Participation;
+  published: PublishedCourseScores | undefined;
 }) {
-  const { email, name, assignments, submissions, quiz, ehrGo, participation } = input;
+  const { email, name, assignments, submissions, quiz, ehrGo, participation, published } = input;
   const fordms: GradeComponent[] = assignments.map((assignment) => {
     const entry = submissions.find((item) => item.assignment_id === assignment.id);
     const score = entry?.status === "graded" && entry.score != null ? Number(entry.score) : null;
@@ -86,14 +88,22 @@ function makeRecord(input: {
     label: `EHR Go ${activity.id === "74" ? "Activity 1" : "Activity 3"} · ${activity.title}`,
     weight: weight.ehrGo / activities.length,
     score: null,
-    status: ehrGo == null ? "Receipts unavailable" : ehrGo.some((receipt) => receipt.activityId === activity.id) ? "Answer sheet received" : "No FordMS answer sheet",
+    status: ehrGo == null ? "Receipts unavailable" : ehrGo.some((receipt) => receipt.activityId === activity.id) ? "Answer sheet received · awaiting score" : "No FordMS answer sheet",
   }));
   const finalizedQuizCount = quiz?.weeks.filter(({ best }) => best != null).length ?? 0;
   const quizStatus = quiz == null ? "Quiz records unavailable" : finalizedQuizCount
     ? `${finalizedQuizCount}/${quiz.weeks.length} submitted${quiz.droppedWeek == null ? "" : ` · Week ${quiz.droppedWeek} dropped`}`
     : "No finalized quiz attempt";
-  const quizComponent = { label: "Graded quizzes", weight: weight.quizzes, score: finalizedQuizCount ? quiz?.score ?? null : null, status: quizStatus };
-  const participationComponent = { label: "Participation and breakouts", weight: weight.participation, score: null, status: "Instructor score pending" };
+  const quizComponent = {
+    label: "Graded quizzes", weight: weight.quizzes,
+    score: published?.quizzes ?? (finalizedQuizCount ? quiz?.score ?? null : null),
+    status: published ? "Published curve" : quizStatus,
+  };
+  const participationComponent = {
+    label: "Participation and breakouts", weight: weight.participation,
+    score: published?.participation ?? null,
+    status: published ? "Published curve · 75% polls / 25% breakouts" : "Instructor score pending",
+  };
   const outside: GradeComponent[] = [
     { label: "AI project concept brief", weight: weight.aiBrief, score: null, status: "Score not recorded in FordMS" },
     { label: "AI project final package and demonstration", weight: weight.aiFinal, score: null, status: "Score not recorded in FordMS" },
@@ -102,7 +112,7 @@ function makeRecord(input: {
   ];
   const components = [...fordms, ...applied, quizComponent, participationComponent, ...outside];
   return {
-    email, name, components, fordms, applied, quiz: quizComponent, participation,
+    email, name, components, fordms, applied, quiz: quizComponent, participation, publishedAsOf: published?.asOf ?? null,
     quizWeeks: quiz?.weeks.map((item) => ({ ...item, dropped: item.week === quiz.droppedWeek })) ?? [],
     total: gradeToDate(components),
   };
@@ -113,7 +123,10 @@ export type CourseGradeRecord = ReturnType<typeof makeRecord>;
 export async function loadCourseGrades(user: CourseUserContext) {
   const admin = createCourseAdminClient();
   const staff = user.role === "instructor" || user.role === "admin";
-  const { assignments } = await loadEffectiveAssignments(admin);
+  const [{ assignments }, publishedScores] = await Promise.all([
+    loadEffectiveAssignments(admin),
+    loadPublishedCourseScores(admin, staff ? undefined : user.email),
+  ]);
   // The published syllabus gives A1–A4 equal shares. Older configurations can still have their previous weights.
   const syllabusAssignments = defaultAssignments.map((item) => {
     const current = assignments.find((assignment) => assignment.id === item.id);
@@ -132,6 +145,7 @@ export async function loadCourseGrades(user: CourseUserContext) {
       quiz: quizzes?.students.find((item) => item.email === student.email)?.category ?? null,
       ehrGo: ehrGo?.filter((item) => item.email === student.email) ?? null,
       participation: evidence(student.email),
+      published: publishedScores.get(student.email),
     }));
   }
   const [record, quiz, ehrGo, evidence] = await Promise.all([
@@ -140,5 +154,5 @@ export async function loadCourseGrades(user: CourseUserContext) {
     receipts, participation,
   ]);
   if (record.error) throw record.error;
-  return [makeRecord({ email: user.email, name: user.name ?? null, assignments: syllabusAssignments, submissions: record.data, quiz, ehrGo, participation: evidence(user.email) })];
+  return [makeRecord({ email: user.email, name: user.name ?? null, assignments: syllabusAssignments, submissions: record.data, quiz, ehrGo, participation: evidence(user.email), published: publishedScores.get(user.email) })];
 }

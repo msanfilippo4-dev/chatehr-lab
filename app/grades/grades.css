@@ -10,6 +10,7 @@
 .grades-table td:nth-child(2), .grades-table td:nth-child(3), .grades-roster td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .grades-roster tbody th { min-width: 140px; }
 .grades-hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+.grades-curve-note { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
 .grades-details { margin-top: 28px; }
 .grades-details h2 { font-size: 21px; }
 .grades-details > details { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }

@@ -34,8 +34,8 @@ export default async function GradesPage() {
       <main id="main" className="materials-main">
         <div className="materials-heading">
           <h1>{staff ? "Class grades to date" : "My grades to date"}</h1>
-          <p>Provisional averages use posted FordMS assignment scores and the running quiz category. The column for scored course weight shows how much of the syllabus is included.</p>
-          <p>Participation records and pending work have no score here. Blackboard remains the gradebook of record.</p>
+          <p>See your posted scores and outstanding work below. The provisional average uses the scores available here. Scored course weight shows how much of the syllabus is included.</p>
+          <p>Blackboard remains the gradebook of record.</p>
         </div>
         {staff ? <Roster records={records} /> : records[0] && <Breakdown record={records[0]} />}
       </main>
@@ -59,7 +59,7 @@ function Roster({ records }: { records: CourseGradeRecord[] }) {
           <td><strong>{average(record.total)}</strong></td><td>{percentage(record.total.scoredWeight)}</td>
           <td>{percentage(record.total.rounded)}</td><td>{percentage(record.quiz.score)}</td>
           <td>{record.fordms.filter((item) => ["Graded", "Revision requested", "Submitted · awaiting score"].includes(item.status)).length}/{record.fordms.length} received</td>
-          <td>{record.applied.some((item) => item.status === "Receipts unavailable") ? "Unavailable" : `${record.applied.filter((item) => item.status === "Answer sheet received").length}/${record.applied.length}`}</td>
+          <td>{record.applied.some((item) => item.status === "Receipts unavailable") ? "Unavailable" : `${record.applied.filter((item) => item.status.startsWith("Answer sheet received")).length}/${record.applied.length}`}</td>
           <td>{record.participation.responses ?? "Unavailable"}</td><td>{record.participation.breakoutSaves ?? "Unavailable"}</td>
         </tr>)}</tbody>
       </table>
@@ -80,11 +80,15 @@ function average(total: CourseGradeRecord["total"]) {
 }
 
 function Breakdown({ record }: { record: CourseGradeRecord }) {
+  const curveDate = record.publishedAsOf && new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", dateStyle: "medium",
+  }).format(new Date(record.publishedAsOf));
   return <div className="grades-breakdown">
     <div className="grades-summary">
       <div><small>Scored average</small><strong>{average(record.total)}</strong></div>
       <div><small>Scored course weight</small><strong>{percentage(record.total.scoredWeight)}</strong></div>
     </div>
+    {curveDate && <p className="grades-curve-note">Quiz and participation scores reflect the 80% minimum curve as of {curveDate}.</p>}
     <div className="grades-table-wrap" role="region" aria-label="Course component breakdown" tabIndex={0}>
       <table className="grades-table">
         <thead><tr><th scope="col">Course component</th><th scope="col">Weight</th><th scope="col">Score</th><th scope="col">Status</th></tr></thead>
@@ -94,7 +98,7 @@ function Breakdown({ record }: { record: CourseGradeRecord }) {
       </table>
     </div>
     {record.quizWeeks.length > 0 && <details className="grades-quiz-details">
-      <summary>Graded quiz scores</summary>
+      <summary>{curveDate ? "Raw weekly quiz scores" : "Graded quiz scores"}</summary>
       <ul>{record.quizWeeks.map((quiz) => <li key={quiz.week}>Week {quiz.week} · {quiz.best != null ? percentage(quiz.best) : quiz.included ? "No finalized attempt (0%)" : "No finalized attempt"}{quiz.dropped ? " · Dropped" : ""}</li>)}</ul>
       <p className="grades-hint">The highest finalized attempt per week counts. Past quiz windows without a finalized attempt count as zero. The lowest included week is dropped.</p>
     </details>}
