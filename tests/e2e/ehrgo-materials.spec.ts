@@ -14,6 +14,9 @@ test("students see materials, download a verified worksheet, and cannot access f
   await page.getByRole("navigation", { name: "FordMS EHR modules" }).getByRole("link", { name: "EHR Go materials", exact: true }).click();
   await expect(page.getByRole("heading", { name: "EHR Go materials", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Download student materials ZIP/ })).toBeVisible();
+  const activity3 = page.locator("#activity-3");
+  await expect(activity3.getByRole("link", { name: "Open Activity 3 student assignment in EHR Go" })).toHaveAttribute("href", "https://web21.ehrgo.com/rd/?courseActivityId=12533");
+  await expect(activity3.getByRole("link", { name: /HBK1012\.5\.docx/ })).toHaveAttribute("href", "/api/ehrgo/downloads/file-335165");
   await expect(page.getByRole("heading", { name: "Upload course material" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Download faculty answer keys/ })).toHaveCount(0);
   const html = await page.content();

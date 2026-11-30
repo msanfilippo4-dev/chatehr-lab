@@ -63,9 +63,9 @@ export default async function EhrgoMaterialsPage() {
 
         <section className="materials-section" aria-labelledby="assigned-heading">
           <h2 id="assigned-heading">Assigned activities</h2>
-          <p>For Activity 1, download the student EHR Orientation worksheet below, review the chart in EHR Go, and upload your completed worksheet using “Submit your answer sheet.”</p>
+          <p>Looking for <a href="#activity-3">Activity 3 · Health Information Exchange</a>? Open the student assignment, then download the worksheet from the same card.</p>
           <div className="materials-grid">
-            {EHRGO_ACTIVITIES.filter((item) => item.category === "assigned").map((item) => <Activity key={item.id} activity={item} instructor={instructor} uploads={uploads} assigned />)}
+            {assignments.map((item) => <Activity key={item.id} activity={item} instructor={instructor} uploads={uploads} assigned />)}
           </div>
         </section>
 
@@ -111,15 +111,17 @@ export default async function EhrgoMaterialsPage() {
 
 function Activity({ activity, instructor, uploads, assigned = false }: { activity: EhrgoActivity; instructor: boolean; uploads: UploadedEhrgoMaterial[]; assigned?: boolean }) {
   const files = [...uploads.filter((file) => file.activityId === activity.id), ...visibleEhrgoFiles(activity.id, instructor)];
+  const activity3 = activity.id === "11307";
   const due = activity.due ? new Date(activity.due).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric" }) : null;
   return (
-    <article className="materials-card">
+    <article className="materials-card" id={activity3 ? "activity-3" : undefined}>
       <div className="materials-card-heading">
         <span className="materials-label">{assigned ? (activity.id === "74" ? "Activity 1" : "Activity 3") : activity.category === "analytics" ? "Preparation & practice" : "Optional practice"}</span>
         <h3>{activity.title}</h3>
         {due && <p className="materials-due">Due {due} · 11:59 p.m. ET</p>}
+        {activity3 && <p className="materials-due">In EHR Go, choose <strong>Launch EHR</strong>, then <strong>New Session</strong>. Complete the HBK1012.5 worksheet below{!instructor && <> and <a href="#submit-answer-sheet">submit your answer sheet in FordMS</a></>}.</p>}
       </div>
-      <a className="materials-open" href={activity.url} target="_blank" rel="noopener noreferrer">Open activity in EHR Go <Icon name="arrow" size={14} /></a>
+      <a className="materials-open" href={activity.url} target="_blank" rel="noopener noreferrer">{activity3 ? "Open Activity 3 student assignment in EHR Go" : "Open activity in EHR Go"} <Icon name="arrow" size={14} /></a>
       <details className="materials-files" open={assigned}>
         <summary>Download files <span>{files.length}</span></summary>
         <ul>
