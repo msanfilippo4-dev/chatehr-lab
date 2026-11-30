@@ -58,7 +58,7 @@ function Roster({ records }: { records: CourseGradeRecord[] }) {
           <th scope="row"><a href={`#student-${index + 1}`}>{record.name || record.email}</a></th>
           <td><strong>{average(record.total)}</strong></td><td>{percentage(record.total.scoredWeight)}</td>
           <td>{percentage(record.total.rounded)}</td><td>{percentage(record.quiz.score)}</td>
-          <td>{record.fordms.filter((item) => ["Graded", "Revision requested", "Submitted · awaiting score"].includes(item.status)).length}/{record.fordms.length} received</td>
+          <td>{record.fordms.filter((item) => item.score != null || ["Revision requested", "Submitted · awaiting score"].includes(item.status)).length}/{record.fordms.length} received</td>
           <td>{record.applied.some((item) => item.status === "Receipts unavailable") ? "Unavailable" : `${record.applied.filter((item) => item.status.startsWith("Answer sheet received")).length}/${record.applied.length}`}</td>
           <td>{record.participation.responses ?? "Unavailable"}</td><td>{record.participation.breakoutSaves ?? "Unavailable"}</td>
         </tr>)}</tbody>

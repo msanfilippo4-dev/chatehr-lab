@@ -12,10 +12,11 @@ const scores = z.object({
     email: z.string().email().endsWith("@fordham.edu").toLowerCase(),
     quizzes: score,
     participation: score,
+    ehrGo: z.array(z.object({ submissionId: z.string().uuid(), score, feedback: z.string() }).strict()).optional(),
   }).strict()),
 }).strict().refine(({ students }) => new Set(students.map(({ email }) => email)).size === students.length);
 
-export type PublishedCourseScores = Pick<z.infer<typeof scores>["students"][number], "quizzes" | "participation"> & { asOf: string };
+export type PublishedCourseScores = Pick<z.infer<typeof scores>["students"][number], "quizzes" | "participation" | "ehrGo"> & { asOf: string };
 
 /** The caller has already verified the course session. Student requests return only their own scores. */
 export async function loadPublishedCourseScores(admin: AdminClient, email?: string): Promise<Map<string, PublishedCourseScores>> {
@@ -27,5 +28,5 @@ export async function loadPublishedCourseScores(admin: AdminClient, email?: stri
   if (!parsed?.success) throw new Error("Published course scores are invalid.");
   const { students, asOf } = parsed.data;
   const visible = email ? students.filter((student) => student.email === email) : students;
-  return new Map(visible.map(({ email, quizzes, participation }) => [email, { quizzes, participation, asOf }]));
+  return new Map(visible.map(({ email, ...values }) => [email, { ...values, asOf }]));
 }

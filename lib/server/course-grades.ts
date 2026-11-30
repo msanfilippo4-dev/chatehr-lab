@@ -81,15 +81,22 @@ function makeRecord(input: {
     const score = entry?.status === "graded" && entry.score != null ? Number(entry.score) : null;
     const status = score != null ? "Graded" : entry?.status === "revision_requested" || entry?.status === "returned"
       ? "Revision requested" : entry?.submitted_at ? "Submitted · awaiting score" : assignment.releaseState === "hidden" ? "Not released" : "No FordMS submission";
-    return { label: `${assignment.id.replace(/^FORDMS-/, "")} · ${assignment.shortTitle}`, weight: assignment.weightPercent, score, status };
+    const adjusted = score != null && score < 80;
+    return { label: `${assignment.id.replace(/^FORDMS-/, "")} · ${assignment.shortTitle}`, weight: assignment.weightPercent, score: adjusted ? 80 : score, status: adjusted ? `Graded · 80% floor (rubric ${score}%)` : status };
   });
   const activities = EHRGO_ACTIVITIES.filter((activity) => activity.category === "assigned");
-  const applied: GradeComponent[] = activities.map((activity) => ({
-    label: `EHR Go ${activity.id === "74" ? "Activity 1" : "Activity 3"} · ${activity.title}`,
-    weight: weight.ehrGo / activities.length,
-    score: null,
-    status: ehrGo == null ? "Receipts unavailable" : ehrGo.some((receipt) => receipt.activityId === activity.id) ? "Answer sheet received · awaiting score" : "No FordMS answer sheet",
-  }));
+  const applied: GradeComponent[] = activities.map((activity) => {
+    const latest = ehrGo?.find((receipt) => receipt.activityId === activity.id);
+    const grade = latest && published?.ehrGo?.find((item) => item.submissionId === latest.id);
+    const status = grade ? `Answer sheet received · Graded · ${grade.feedback}`
+      : ehrGo == null ? "Receipts unavailable" : latest ? "Answer sheet received · awaiting score" : "No FordMS answer sheet";
+    return {
+      label: `EHR Go ${activity.id === "74" ? "Activity 1" : "Activity 3"} · ${activity.title}`,
+      weight: weight.ehrGo / activities.length,
+      score: grade?.score ?? null,
+      status,
+    };
+  });
   const finalizedQuizCount = quiz?.weeks.filter(({ best }) => best != null).length ?? 0;
   const quizStatus = quiz == null ? "Quiz records unavailable" : finalizedQuizCount
     ? `${finalizedQuizCount}/${quiz.weeks.length} submitted${quiz.droppedWeek == null ? "" : ` · Week ${quiz.droppedWeek} dropped`}`
