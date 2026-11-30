@@ -20,7 +20,7 @@ export type PublishedCourseScores = Pick<z.infer<typeof scores>["students"][numb
 
 /** The caller has already verified the course session. Student requests return only their own scores. */
 export async function loadPublishedCourseScores(admin: AdminClient, email?: string): Promise<Map<string, PublishedCourseScores>> {
-  const { data, error } = await admin.storage.from(SCORE_BUCKET).download(SCORE_PATH);
+  const { data, error } = await admin.storage.from(SCORE_BUCKET).download(SCORE_PATH, { cacheNonce: String(Date.now()) });
   if (error && "statusCode" in error && Number(error.statusCode) === 404) return new Map();
   if (error || !data) throw new Error("Published course scores could not be read.");
 

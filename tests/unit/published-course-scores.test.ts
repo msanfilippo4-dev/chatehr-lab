@@ -24,7 +24,7 @@ it("retrieves the private snapshot and returns only the authenticated student's 
   expect((await loadPublishedCourseScores(admin, "outside@fordham.edu")).size).toBe(0);
   expect((await loadPublishedCourseScores(admin)).size).toBe(2);
   expect(from).toHaveBeenCalledWith("fordms-published-grades");
-  expect(download).toHaveBeenCalledWith("fall-2026/category-curves.json");
+  expect(download).toHaveBeenCalledWith("fall-2026/category-curves.json", { cacheNonce: expect.any(String) });
 });
 
 it("rejects ambiguous duplicate scores instead of publishing one arbitrarily", async () => {
