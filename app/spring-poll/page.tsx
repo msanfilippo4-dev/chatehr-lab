@@ -17,7 +17,7 @@ export default async function SpringPoll() {
   return <div className="materials-shell spring-poll">
     <header className="topbar"><Link href="/" className="brand materials-brand"><span className="brand-mark">F</span><strong>FordMS</strong></Link></header>
     <main className="materials-main"><div className="materials-heading"><p className="materials-kicker">AI in Healthcare · Spring 2027</p>
-      <h1>In-person class poll</h1><p>Help choose when we meet on campus. These Friday evenings are proposed dates. The instructor will confirm the in-person schedule after reviewing responses.</p></div>
+      <h1>In-person class poll</h1><p>Help choose when we meet at Lincoln Center during the January 19–April 12 section. These Friday evenings are proposed dates. The instructor will confirm the in-person schedule after reviewing responses.</p></div>
       {user.role === "student" ? <BallotForm saved={await loadVote(user.email)} /> : <InstructorResults />}
       <p className="calendar-note">March 19 and March 26 fall during Fordham’s spring and Easter recesses. <a href="https://www.fordham.edu/school-of-professional-and-continuing-studies/student-resources/pcs-academic-calendar/">Fordham calendar</a></p>
     </main></div>;

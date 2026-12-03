@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import { fridays, readBallot, results } from "../../lib/spring-poll";
 
-it("offers eleven consecutive teaching Fridays around the two recesses", () => {
-  expect(fridays).toHaveLength(11);
+it("offers ten consecutive teaching Fridays around the two recesses", () => {
+  expect(fridays).toHaveLength(10);
   expect(fridays.every(d => new Date(d).getUTCDay() === 5)).toBe(true);
+  expect(fridays.at(-1)).toBe("2027-04-09");
   expect(fridays).not.toContain("2027-03-19");
   expect(fridays).not.toContain("2027-03-26");
 });
