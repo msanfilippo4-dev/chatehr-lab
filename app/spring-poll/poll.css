@@ -1,0 +1,14 @@
+.spring-poll .materials-main { width: min(100%, 760px); margin: 0 auto; }
+.spring-poll fieldset { padding: 0; border: 0; min-width: 0; }
+.spring-poll legend, .spring-poll h2 { font-weight: 700; font-size: 1.2rem; }
+.spring-poll p { line-height: 1.5; }
+.spring-poll table { width: 100%; background: var(--surface); border-collapse: collapse; margin: 1rem 0; }
+.spring-poll th, .spring-poll td { padding: .55rem; text-align: center; border-bottom: 1px solid var(--line); }
+.spring-poll th:first-child { text-align: left; }
+.spring-poll thead { background: var(--surface-2); }
+.spring-poll td label { display: grid; place-items: center; min-height: 2rem; cursor: pointer; }
+.spring-poll input { accent-color: var(--fordham-maroon); width: 1.15rem; height: 1.15rem; }
+.spring-poll .none { display: flex; gap: .6rem; align-items: center; margin: 1.1rem 0; }
+.spring-poll button { padding: .65rem 1rem; background: var(--fordham-maroon); color: white; border: 0; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; }
+.spring-poll button:disabled { opacity: .55; }
+.spring-poll .calendar-note { margin-top: 1.5rem; color: var(--muted); }

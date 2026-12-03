@@ -30,6 +30,7 @@ export default async function GradesPage() {
           <Link href="/quizzes">Quizzes</Link>
           <Link href="/ehrgo">EHR Go materials</Link>
           <Link href="/peer-feedback">Project peer feedback</Link>
+          <Link href="/spring-poll">Spring in-person poll</Link>
         </nav>
       </header>
       <main id="main" className="materials-main">
