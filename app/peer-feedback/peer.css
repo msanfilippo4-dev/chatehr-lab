@@ -1,0 +1,10 @@
+.peer-page main { max-width: 900px; }
+.peer-page main > h2 { margin-top: 2rem; }
+.peer-page legend { font-weight: 700; margin-bottom: .75rem; }
+.peer-page form fieldset + fieldset { border-top: 1px solid var(--line-strong); padding-top: 1rem; }
+.peer-page textarea { display: block; width: 100%; margin-top: .35rem; resize: vertical; }
+.peer-page select { display: block; margin-top: .35rem; }
+.peer-page details { padding: .85rem 0; border-bottom: 1px solid var(--line-strong); }
+.peer-page summary { cursor: pointer; font-weight: 600; }
+.peer-page table { width: 100%; border-collapse: collapse; }
+.peer-page th, .peer-page td { text-align: left; padding: .55rem; border-bottom: 1px solid var(--line-strong); }

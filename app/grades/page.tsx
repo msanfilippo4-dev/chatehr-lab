@@ -29,6 +29,7 @@ export default async function GradesPage() {
           <Link href={staff ? "/?view=gradebook" : "/?view=assignments"}>{staff ? "Instructor Gradebook" : "Assignments"}</Link>
           <Link href="/quizzes">Quizzes</Link>
           <Link href="/ehrgo">EHR Go materials</Link>
+          <Link href="/peer-feedback">Project peer feedback</Link>
         </nav>
       </header>
       <main id="main" className="materials-main">
