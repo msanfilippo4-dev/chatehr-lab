@@ -7,7 +7,8 @@ export const AuditEventSchema = z.object({
   actor: z.string().max(80).default(""),
   action: z.string().min(1).max(80),
   patientId: z.string().max(40).optional().nullable(),
-  detail: z.string().max(600).default(""),
+  // Workspace requests already have a total size limit. Audit entries can contain the full go-live rationale.
+  detail: z.string().default(""),
   context: z.string().max(200).optional().nullable(),
   provenance: z.enum(["earned", "imported"]).optional(),
   actorRole: z.string().max(40).optional(),

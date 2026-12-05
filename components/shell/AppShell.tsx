@@ -75,7 +75,9 @@ export function AppShell({ initialView }: { initialView?: View }) {
   const workspace = useWorkspace({
     owner,
     role,
-    enabled: bootstrapped && sessionStatus === "authenticated",
+    enabled: !!courseData && courseData.user.email === owner && sessionStatus === "authenticated",
+    cloudSavedAt: courseData?.workspaceUpdatedAt ?? null,
+    resetAt: Object.values(courseData?.resetMarkers ?? {}).sort().at(-1) ?? null,
     readOnly: Boolean(preview),
     cloudWorkspace: preview ? preview.workspace : courseData?.workspace,
     hydrateKey: preview ? `preview:${preview.email}` : "self",
@@ -211,7 +213,7 @@ export function AppShell({ initialView }: { initialView?: View }) {
         onReset={() => setConfirmFullReset(true)}
         onSignOut={() => signOut({ callbackUrl: "/login" })}
         onToggleNav={() => setRailOpen((open) => !open)}
-        readOnly={Boolean(preview)}
+        readOnly={Boolean(preview) || !ready || !!workspace.conflict}
         configVersion={courseData?.configVersion ?? 0}
       />
       {preview && (
@@ -228,6 +230,17 @@ export function AppShell({ initialView }: { initialView?: View }) {
               <span className={storage.tone === "error" ? "storage-error" : storage.tone === "busy" ? "storage-busy" : "storage-ok"} />
               {courseError && !courseData ? `${courseError} ` : ""}{storage.message}
             </div>
+            {ready && !preview && workspace.conflict && (
+              <section className="feedback-card" aria-label="Workspace recovery">
+                <h3>Choose your saved workspace</h3>
+                <p>This browser and your course account have different copies. You can download the browser copy before choosing which one to use.</p>
+                <p>A4 written analysis in this browser: {workspace.conflict.workspace.assignmentDrafts?.["FORDMS-A4"]?.length ?? 0} characters. In your account: {state.assignmentDrafts?.["FORDMS-A4"]?.length ?? 0} characters.</p>
+                <button onClick={() => download("fordms-browser-recovery.json", JSON.stringify(exportEnvelope(workspace.conflict!.workspace, owner)))}>Download browser copy</button>
+                <button onClick={() => workspace.resolveConflict(true)}>Use browser copy</button>
+                <button onClick={() => workspace.resolveConflict(false)}>Use course account copy</button>
+              </section>
+            )}
+            {courseError && !courseData && <button onClick={() => refresh().catch(() => undefined)}>Retry loading workspace</button>}
             {notice && (
               <div className="notice-line" role="status">
                 <span className="storage-ok" />
@@ -241,7 +254,7 @@ export function AppShell({ initialView }: { initialView?: View }) {
             {!ready && view !== "Gradebook" && view !== "Admin" && <p className="empty">Preparing the workspace…</p>}
             {view === "Gradebook" && isStaff && <Gradebook courseRole={courseRole} onPreview={enterPreview} />}
             {view === "Admin" && isStaff && <AdminConsole courseRole={courseRole} onConfigPublished={() => refresh().catch(() => undefined)} />}
-            {view !== "Gradebook" && view !== "Admin" && (
+            {ready && !workspace.conflict && view !== "Gradebook" && view !== "Admin" && (
               <ViewSwitch
                 view={view}
                 viewProps={viewProps}

@@ -66,14 +66,24 @@ test("a student completes the AI safety review and go-live readiness for FORDMS-
   await page.getByLabel("Release condition").fill("Pharmacy retest passes and the downtime drill is completed");
   await page.getByLabel("Outcome measure").fill("Scan compliance above 95% on 4 West within two weeks");
   await page.getByLabel("Balancing measure").fill("Override rate and late doses per 100 administrations");
-  await page.getByLabel("Monitoring plan").fill("Daily huddle review of the BCMA dashboard by the nurse manager");
+  await page.getByLabel("Monitoring plan").fill("Daily huddle review of the BCMA dashboard by the nurse manager.".repeat(14) + "Escalate discrepancies for review.");
   await page.getByLabel("Rollback trigger").fill("Any wrong-patient administration or override rate above 10%");
+  await waitForSave(page);
+  await page.route("**/api/course/sync", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Test outage" }) }));
   await page.getByRole("button", { name: "Record recommendation" }).click();
   await expect(page.getByText("Go-live recommendation recorded in the audit trail.")).toBeVisible();
-  await waitForSave(page);
-
+  await expect(page.locator(".storage-line")).toContainText("A recovery copy is saved");
   await openTab(page, "Assignments");
   await page.locator(".assignment-list button", { hasText: "A4" }).click();
+  const draft = "My unsynced A4 analysis. ".repeat(30);
+  await page.getByLabel("Written analysis").fill(draft);
+  await expect(page.locator(".storage-line")).toContainText("A recovery copy is saved");
+  await page.unroute("**/api/course/sync");
+  await page.reload();
+  await waitForSave(page);
+  await openTab(page, "Assignments");
+  await page.locator(".assignment-list button", { hasText: "A4" }).click();
+  await expect(page.getByLabel("Written analysis")).toHaveValue(draft);
   await expect(page.locator(".assignment-header")).toContainText("8/8 · 100%");
   await submitAssignment(page, "FORDMS-A4", "The draft's most material errors were the amoxicillin plan despite a severe penicillin allergy, wrong laterality and an invented fall, a normal neurologic exam that was never performed, another patient's diabetes, and an English-only understanding statement although a Mandarin interpreter was used. I discarded Marcus Reed's reply, which told him to stop lisinopril, and edited Grace Kim's to the correct pharmacy. I recommend a conditional go for BCMA owned by the CNIO, measuring scan compliance against overrides and late doses, with rollback on any wrong-patient administration.");
   await expect(page.locator(".assignment-header")).toContainText("Submitted v1");

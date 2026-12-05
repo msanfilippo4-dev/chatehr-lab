@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { postJson } from "@/lib/api";
-import { loadState, normalizeState, saveState } from "@/lib/db";
+import { loadBrowserCopy, normalizeState, recoveryChoice, writeBrowserCopy, type BrowserCopy } from "@/lib/db";
 import { buildInitialState } from "@/lib/seed";
 import { ehrReducer, type ActionMeta, type WorkspaceAction } from "@/lib/store/reducer";
 import type { EHRState, ProgressRow, Role } from "@/lib/types";
@@ -17,6 +17,8 @@ interface Options {
   cloudWorkspace: EHRState | null | undefined;
   /** Changing this key re-hydrates from `cloudWorkspace` (e.g. entering or leaving preview). */
   hydrateKey: string;
+  cloudSavedAt: string | null;
+  resetAt: string | null;
   onProgress: (rows: ProgressRow[]) => void;
 }
 
@@ -29,7 +31,7 @@ function reducerWithMeta(state: EHRState, action: WorkspaceAction & { meta: Acti
 }
 
 export function useWorkspace(options: Options) {
-  const { owner, role, enabled, readOnly, cloudWorkspace, hydrateKey, onProgress } = options;
+  const { owner, role, enabled, readOnly, hydrateKey, onProgress } = options;
   const [state, rawDispatch] = useReducer(reducerWithMeta, undefined, () => buildInitialState(undefined, owner));
   const [ready, setReady] = useState(false);
   const [storage, setStorage] = useState<{ message: string; tone: StorageTone }>({ message: "Loading your Fordham course workspace…", tone: "busy" });
@@ -38,8 +40,6 @@ export function useWorkspace(options: Options) {
   roleRef.current = role;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
-  const cloudRef = useRef(cloudWorkspace);
-  cloudRef.current = cloudWorkspace;
 
   const dispatch = useCallback((action: WorkspaceAction) => {
     if (readOnlyRef.current && action.type !== "replace") {
@@ -49,58 +49,87 @@ export function useWorkspace(options: Options) {
     rawDispatch({ ...action, meta: { at: new Date().toISOString(), actor: owner || "learner", role: roleRef.current, makeId } });
   }, [owner]);
 
-  // Hydrate once per key: cloud workspace wins, then local recovery copy, then a fresh workspace.
+  const [conflict, setConflict] = useState<BrowserCopy | null>(null);
+  const [loadedKey, setLoadedKey] = useState("");
+  const key = owner + "/" + hydrateKey;
+  const savedAt = useRef<string | null>(null);
+  const source = useRef(options);
+  source.current = options;
+  const clean = useRef<EHRState | null>(null);
+  const currentCopy = useRef<BrowserCopy | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const localQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const write = useCallback((account: string, copy: BrowserCopy, ack = false) => {
+    const job = localQueue.current.then(() => writeBrowserCopy(account, copy, ack));
+    localQueue.current = job.catch(() => undefined);
+    return job;
+  }, []);
+
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    const cloudWorkspace = cloudRef.current;
+    const { cloudWorkspace: cloud, cloudSavedAt, resetAt, readOnly: preview } = source.current;
     setReady(false);
+    setConflict(null);
     (async () => {
-      let local: EHRState | null = null;
-      let localFailed = false;
-      try {
-        local = await loadState();
-      } catch {
-        localFailed = true;
-      }
+      await localQueue.current;
+      const copy = preview ? null : await loadBrowserCopy(owner).catch(() => null);
       if (cancelled) return;
-      if (cloudWorkspace) {
-        try {
-          rawDispatch({ type: "replace", state: normalizeState(cloudWorkspace, owner), meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
-          setStorage({ message: "Your saved Fordham course workspace was restored.", tone: "ok" });
-        } catch {
-          setStorage({ message: "The saved workspace could not be read. A fresh workspace was created; contact the instructor if work is missing.", tone: "error" });
-        }
-      } else if (local) {
-        rawDispatch({ type: "replace", state: normalizeState(local, owner), meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
-        setStorage({ message: "Your browser workspace was restored and will now sync to your Fordham account.", tone: "ok" });
-      } else {
-        rawDispatch({ type: "replace", state: buildInitialState(undefined, owner), meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
-        setStorage({ message: localFailed ? "Browser storage is unavailable. Work will still save to your Fordham account." : "A new Fordham course workspace was created.", tone: localFailed ? "error" : "ok" });
-      }
+      const choice = recoveryChoice(copy, cloud, cloudSavedAt, resetAt);
+      const next = choice === "browser" && copy ? copy.workspace : cloud ? normalizeState(cloud, owner) : buildInitialState(undefined, owner);
+      savedAt.current = cloudSavedAt;
+      clean.current = cloud && choice !== "browser" ? next : null;
+      currentCopy.current = null;
+      if (choice === "choose") setConflict(copy);
+      rawDispatch({ type: "replace", state: next, meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
+      setStorage({ message: choice === "browser" ? "Recovered your browser workspace. Saving it to your course account…" :
+        cloud ? "Saved to your Fordham course account. Your workspace was restored." : "A new course workspace was created.", tone: "ok" });
+      setLoadedKey(key);
       setReady(true);
-    })();
+    })().catch(() => { if (!cancelled) setStorage({ message: "Could not read your workspace. Contact the instructor before starting over.", tone: "error" }); });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, hydrateKey, owner]);
+  }, [enabled, key, owner]);
 
-  // Persist locally and sync to the cloud (debounced) on every change.
-  useEffect(() => {
-    if (!ready || !enabled || readOnly) return;
-    saveState(state).catch(() => setStorage((current) => (current.tone === "error" ? current : { message: "Browser storage is unavailable. Course sync will continue.", tone: "error" })));
-    if (syncTimer.current) clearTimeout(syncTimer.current);
-    setStorage({ message: "Saving to your Fordham course account…", tone: "busy" });
-    syncTimer.current = setTimeout(async () => {
-      try {
-        const payload = await postJson<{ savedAt: string; progress: ProgressRow[] }>("/api/course/sync", { workspace: state });
+  const sync = useCallback((copy: BrowserCopy) => {
+    const job = queue.current.then(async () => {
+      const payload = await postJson<{ savedAt: string; progress: ProgressRow[] }>("/api/course/sync", { workspace: copy.workspace });
+      await write(owner, { ...copy, pending: false, baseSavedAt: payload.savedAt }, true).catch(() => undefined);
+      if (currentCopy.current === copy) {
+        savedAt.current = payload.savedAt;
         onProgress(payload.progress);
-        setStorage({ message: `Saved to your Fordham course account at ${new Date(payload.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`, tone: "ok" });
-      } catch (error) {
-        setStorage({ message: error instanceof Error && error.message ? `Cloud save failed: ${error.message} Work remains in this browser; export evidence before leaving.` : "Cloud save failed. Work remains in this browser; export evidence before leaving.", tone: "error" });
+        setStorage({ message: `Saved to your Fordham course account at ${new Date(payload.savedAt).toLocaleTimeString()}.`, tone: "ok" });
       }
+      return payload;
+    });
+    queue.current = job.catch(() => undefined);
+    return job;
+  }, [onProgress, owner, write]);
+
+  useEffect(() => {
+    if (!ready || loadedKey !== key || !enabled || readOnly || conflict || state === clean.current) return;
+    const copy = { workspace: state, revision: crypto.randomUUID(), baseSavedAt: savedAt.current, pending: true };
+    currentCopy.current = copy;
+    let localSaved = false;
+    void write(owner, copy).then(() => { localSaved = true; }).catch(() => undefined);
+    setStorage({ message: "Saving to your Fordham course account…", tone: "busy" });
+    syncTimer.current = setTimeout(() => {
+      void sync(copy).catch(() => {
+        if (currentCopy.current === copy) setStorage({ message: localSaved ? "Cloud save failed. A recovery copy is saved in this browser." :
+          "Cloud save failed. Export your workspace before leaving this page.", tone: "error" });
+      });
     }, 900);
     return () => { if (syncTimer.current) clearTimeout(syncTimer.current); };
-  }, [state, ready, enabled, readOnly, onProgress]);
+  }, [state, ready, loadedKey, key, enabled, readOnly, conflict, owner, sync, write]);
+
+  function resolveConflict(useBrowser: boolean) {
+    if (!conflict || readOnly) return;
+    const chosen = useBrowser ? conflict.workspace : state;
+    if (!useBrowser) {
+      void write(owner, { workspace: state, revision: crypto.randomUUID(), baseSavedAt: savedAt.current, pending: false }).catch(() => undefined);
+    }
+    rawDispatch({ type: "replace", state: chosen, meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
+    setConflict(null);
+  }
 
   const replace = useCallback((next: EHRState, message?: string) => {
     rawDispatch({ type: "replace", state: next, meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
@@ -109,11 +138,12 @@ export function useWorkspace(options: Options) {
 
   const flushSync = useCallback(async () => {
     if (syncTimer.current) clearTimeout(syncTimer.current);
-    const payload = await postJson<{ savedAt: string; progress: ProgressRow[] }>("/api/course/sync", { workspace: state });
-    onProgress(payload.progress);
-    setStorage({ message: `Saved to your Fordham course account at ${new Date(payload.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`, tone: "ok" });
-    return payload;
-  }, [state, onProgress]);
+    if (conflict || readOnly || !ready || loadedKey !== key) throw new Error("Choose your workspace before submitting.");
+    const copy = currentCopy.current?.workspace === state ? currentCopy.current :
+      { workspace: state, revision: crypto.randomUUID(), baseSavedAt: savedAt.current, pending: true };
+    currentCopy.current = copy;
+    return sync(copy);
+  }, [state, conflict, readOnly, ready, loadedKey, key, sync]);
 
-  return { state, dispatch, replace, ready, storage, setStorage, flushSync };
+  return { state, dispatch, replace, ready: ready && loadedKey === key, conflict, resolveConflict, storage, setStorage, flushSync };
 }

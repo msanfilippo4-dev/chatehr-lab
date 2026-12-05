@@ -92,7 +92,7 @@ export function toEventRows(email: string, audit: AuditEvent[], now: string) {
       event_id: String(event.id).slice(0, 64),
       action: String(event.action).slice(0, 80),
       patient_id: event.patientId ? String(event.patientId).slice(0, 40) : null,
-      detail: String(event.detail ?? "").slice(0, 600),
+      detail: String(event.detail ?? ""),
       context: event.context ? String(event.context).slice(0, 200) : null,
       provenance: event.provenance === "imported" ? "imported" : "earned",
       actor_role: event.actorRole ? String(event.actorRole).slice(0, 40) : null,

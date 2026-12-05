@@ -23,32 +23,84 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
-export async function loadState(): Promise<EHRState | null> {
-  if (typeof indexedDB === "undefined" || storageUnavailable()) throw new Error("IndexedDB is unavailable");
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readonly");
-    const get = tx.objectStore(STORE).get(KEY);
-    get.onsuccess = () => {
-      try {
-        resolve(get.result ? normalizeState(get.result) : null);
-      } catch (error) {
-        reject(error);
-      }
-    };
-    get.onerror = () => reject(get.error);
-  });
+export interface BrowserCopy {
+  workspace: EHRState;
+  revision: string;
+  baseSavedAt: string | null;
+  pending: boolean;
 }
 
-export async function saveState(state: EHRState): Promise<void> {
+function sameOwner(state: EHRState | undefined, owner: string) {
+  return !!owner && state?.meta?.owner?.toLowerCase() === owner.toLowerCase();
+}
+
+export async function loadBrowserCopy(owner: string): Promise<BrowserCopy | null> {
   if (typeof indexedDB === "undefined" || storageUnavailable()) throw new Error("IndexedDB is unavailable");
   const db = await open();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(state, KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  try {
+    return await new Promise<BrowserCopy | null>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readonly");
+      const store = tx.objectStore(STORE);
+      const account = store.get(owner);
+      const legacy = store.get(KEY);
+      tx.oncomplete = () => {
+        try {
+          if (sameOwner(account.result?.workspace, owner)) {
+            resolve({ ...account.result, workspace: normalizeState(account.result.workspace) });
+          } else if (sameOwner(legacy.result, owner)) {
+            resolve({ workspace: normalizeState(legacy.result), revision: "legacy", baseSavedAt: null, pending: true });
+          } else resolve(null);
+        } catch (error) { reject(error); }
+      };
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+// Update the acknowledgement only for the exact local revision that finished syncing.
+export async function writeBrowserCopy(owner: string, copy: BrowserCopy, acknowledge = false) {
+  if (typeof indexedDB === "undefined" || storageUnavailable()) throw new Error("IndexedDB is unavailable");
+  const db = await open();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      if (acknowledge) {
+        const request = store.get(owner);
+        request.onsuccess = () => {
+          if (request.result?.revision === copy.revision) store.put(copy, owner);
+        };
+      } else store.put(copy, owner);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+// Postgres JSONB may reorder object keys between a save and a readback.
+function canonicalWorkspace(state: EHRState) {
+  return JSON.stringify(state, (_key, value) => value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+}
+
+export function recoveryChoice(copy: BrowserCopy | null, cloud: EHRState | null | undefined, savedAt: string | null, resetAt: string | null) {
+  if (!copy) return "cloud";
+  if (!cloud) return "browser";
+  if (!copy.pending || canonicalWorkspace(copy.workspace) === canonicalWorkspace(normalizeState(cloud))) return "cloud";
+  if (copy.revision !== "legacy" && copy.baseSavedAt && savedAt &&
+      Date.parse(copy.baseSavedAt) === Date.parse(savedAt)) return "browser";
+  const newest = copy.workspace.audit[0];
+  const head = cloud.audit[0];
+  // Old clients stored no sync status. Recognize their unsent events when they extend the saved history.
+  if (copy.revision === "legacy") {
+    if (newest && head && newest.id !== head.id && copy.workspace.audit.some(event => event.id === head.id) &&
+        newest.timestamp > head.timestamp && (!resetAt || Date.parse(newest.timestamp) > Date.parse(resetAt))) return "browser";
+    const hasDifferentDraft = Object.entries(copy.workspace.assignmentDrafts ?? {}).some(
+      ([assignment, text]) => text && text !== cloud.assignmentDrafts?.[assignment],
+    );
+    if (!hasDifferentDraft && newest?.id !== head?.id && newest && cloud.audit.some(event => event.id === newest.id)) return "cloud";
+  }
+  return "choose";
 }
 
 export async function clearLocalState(): Promise<void> {
@@ -56,7 +108,7 @@ export async function clearLocalState(): Promise<void> {
   const db = await open();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).delete(KEY);
+    tx.objectStore(STORE).clear();
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
