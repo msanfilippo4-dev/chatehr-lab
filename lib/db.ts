@@ -31,7 +31,50 @@ export interface BrowserCopy {
 }
 
 function sameOwner(state: EHRState | undefined, owner: string) {
-  return !!owner && state?.meta?.owner?.toLowerCase() === owner.toLowerCase();
+  return !!owner && typeof state?.meta?.owner === "string" && state.meta.owner.toLowerCase() === owner.toLowerCase();
+}
+
+interface InspectedCopy { source: string; workspace: EHRState }
+
+async function inspectIndexedCopies(owner: string): Promise<InspectedCopy[]> {
+  if (typeof indexedDB === "undefined" || storageUnavailable()) throw new Error("IndexedDB is unavailable");
+  const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME);
+    let missing = false;
+    request.onupgradeneeded = () => {
+      missing = true;
+      request.transaction!.abort(); // Opening a nonexistent database would otherwise create it.
+    };
+    request.onerror = () => missing ? resolve(null) : reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+  if (!db) return [];
+  try {
+    if (!db.objectStoreNames.contains(STORE)) return [];
+    return await new Promise<InspectedCopy[]>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readonly");
+      const store = tx.objectStore(STORE);
+      const account = store.get(owner);
+      const legacy = store.get(KEY);
+      tx.oncomplete = () => resolve([
+        { source: "Account copy", workspace: account.result?.workspace },
+        { source: "Earlier browser copy", workspace: legacy.result },
+      ].filter(copy => sameOwner(copy.workspace, owner)));
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+/** Inspect all known browser copies without upgrading, hydrating or writing any of them. */
+export async function inspectBrowserCopies(owner: string) {
+  let issue = false;
+  const copies = await inspectIndexedCopies(owner).catch(() => { issue = true; return [] as InspectedCopy[]; });
+  try {
+    const saved = window.localStorage.getItem("fordms-browser-copy:" + owner.toLowerCase());
+    const workspace = saved && JSON.parse(saved)?.workspace;
+    if (sameOwner(workspace, owner)) copies.push({ source: "Fallback browser copy", workspace });
+  } catch { issue = true; }
+  return { copies, issue };
 }
 
 export async function loadBrowserCopy(owner: string): Promise<BrowserCopy | null> {
