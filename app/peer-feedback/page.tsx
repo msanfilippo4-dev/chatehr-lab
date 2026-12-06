@@ -11,23 +11,27 @@ import "./peer.css";
 export const metadata: Metadata = { title: "Project peer feedback | FordMS" };
 const kinds: FeedbackKind[] = ["contribution", "presentation"];
 
-export default async function PeerFeedbackPage() {
+export default async function PeerFeedbackPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const user = await requireCourseUser().catch((error: unknown) => {
     if (error instanceof Error && ["UNAUTHORIZED", "DROPPED"].includes(error.message)) redirect("/login?callbackUrl=%2Fpeer-feedback");
     throw error;
   });
   const teams = await loadTeams();
   const staff = user.role === "instructor" || user.role === "admin";
-  const own = teams.find(team => team.members.some(member => member.email === user.email));
+  const preview = staff && (await searchParams).view === "student";
+  const studentEmail = preview ? teams.flatMap(team => team.members)[0]?.email ?? "" : user.email;
+  const own = teams.find(team => team.members.some(member => member.email === studentEmail));
   return <div className="materials-shell peer-page">
     <header className="topbar"><Link href="/" className="brand materials-brand"><span className="brand-mark">F</span><span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span></Link>
       <nav className="materials-nav"><Link href="/final">Project instructions</Link><Link href="/grades">Grades</Link></nav>
     </header>
     <main className="materials-main">
       <h1>Project peer feedback</h1>
-      {staff ? <FacultyResults teams={teams} /> : own ? <>
+      {staff && <p><Link href={preview ? "/peer-feedback" : "/peer-feedback?view=student"}>{preview ? "Back to instructor results" : "Preview student forms"}</Link></p>}
+      {preview && <p>Student preview · Example team assignment. You can try the fields here. Submitting is disabled.</p>}
+      {staff && !preview ? <FacultyResults teams={teams} /> : own ? <>
         <p>Your team is {own.name}. Course instructors can see your name and responses. Your classmates cannot see them.</p>
-        {await Promise.all(kinds.map(async kind => <ReviewForm key={kind} kind={kind} targets={targetsFor(teams, user.email, kind)} saved={await loadReceipt(user.email, kind)} />))}
+        {await Promise.all(kinds.map(async kind => <ReviewForm key={kind} kind={kind} targets={targetsFor(teams, studentEmail, kind)} preview={preview} saved={preview ? null : await loadReceipt(user.email, kind)} />))}
       </> : <p>Contact your instructor to be added to a project team.</p>}
     </main></div>;
 }

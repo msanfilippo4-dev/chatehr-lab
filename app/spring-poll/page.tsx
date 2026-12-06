@@ -9,16 +9,20 @@ import "./poll.css";
 
 export const metadata = { title: "Spring in-person class poll | FordMS" };
 
-export default async function SpringPoll() {
+export default async function SpringPoll({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const user = await requireCourseUser().catch((error: unknown) => {
     if (error instanceof Error && ["UNAUTHORIZED", "DROPPED"].includes(error.message)) redirect("/login?callbackUrl=%2Fspring-poll");
     throw error;
   });
+  const staff = user.role !== "student";
+  const preview = staff && (await searchParams).view === "student";
   return <div className="materials-shell spring-poll">
     <header className="topbar"><Link href="/" className="brand materials-brand"><span className="brand-mark">F</span><strong>FordMS</strong></Link></header>
     <main className="materials-main"><div className="materials-heading"><p className="materials-kicker">AI in Healthcare · Spring 2027</p>
       <h1>In-person class poll</h1><p>Help choose when we meet at Lincoln Center during the January 19–April 12 section. These Friday evenings are proposed dates. The instructor will confirm the in-person schedule after reviewing responses.</p></div>
-      {user.role === "student" ? <BallotForm saved={await loadVote(user.email)} /> : <InstructorResults />}
+      {staff && <p><Link href={preview ? "/spring-poll" : "/spring-poll?view=student"}>{preview ? "Back to instructor results" : "Preview student poll"}</Link></p>}
+      {preview && <p>Student preview · You can try the dates here. Saving is disabled.</p>}
+      {(!staff || preview) ? <BallotForm preview={preview} saved={preview ? null : await loadVote(user.email)} /> : <InstructorResults />}
       <p className="calendar-note">March 19 and March 26 fall during Fordham’s spring and Easter recesses. <a href="https://www.fordham.edu/school-of-professional-and-continuing-studies/student-resources/pcs-academic-calendar/">Fordham calendar</a></p>
     </main></div>;
 }
