@@ -17,7 +17,7 @@ export function BallotForm({ saved }: { saved: Ballot | null }) {
     change(next);
   }
   return <form action={data => { setEdited(false); action(data); }}>
-    <fieldset disabled={pending}><legend>Which Friday evenings work for you?</legend>
+    <fieldset disabled={pending}><legend>Which Fridays can you attend from 6:00 to 9:00 p.m. Eastern at Lincoln Center?</legend>
       <p>Select every date you can attend on campus. Mark as many favorites as you like. A preferred date also counts as available.</p>
       <table><thead><tr><th scope="col">Friday</th><th scope="col">Can attend</th><th scope="col">Prefer</th></tr></thead>
         <tbody>{fridays.map(date => <tr key={date}><th scope="row">{dateLabel(date)}</th>
