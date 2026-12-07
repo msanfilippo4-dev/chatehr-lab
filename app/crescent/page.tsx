@@ -26,8 +26,8 @@ export default async function CrescentCasePage() {
       <main id="main" className="materials-main">
         <div className="materials-heading">
           <h1>Crescent Health EHR Implementation Case</h1>
-          <p><strong>Paper due Monday, November 30 at 6 p.m. ET / 3 p.m. PT.</strong></p>
-          <p>Use the case background as evidence for your paper. The instructions include the decision matrix and rubric.</p>
+          <p><strong>Paper due Saturday, December 12.</strong></p>
+          <p>The paper is the only Crescent deliverable for this class. Use the case background as evidence for your paper. The instructions include the decision matrix and rubric.</p>
         </div>
         <div className="materials-packages" aria-label="Case materials">
           {CRESCENT_DOCUMENTS.map(({ id, title, description }) => (
