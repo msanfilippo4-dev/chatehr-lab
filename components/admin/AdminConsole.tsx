@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Field, InlineAlert, Panel, SimulationBadge, Status } from "@/components/ui/primitives";
+import { Field, InlineAlert, PageHeader, Panel, SimulationBadge, Status } from "@/components/ui/primitives";
 import { apiFetch, postJson } from "@/lib/api";
 import { ACTION_IDS } from "@/lib/actions";
 import { CourseConfigSchema, SECTION_SCHEMAS } from "@/lib/config/schema";
@@ -84,8 +84,16 @@ export function AdminConsole({ courseRole, onConfigPublished }: { courseRole: Co
 
   if (!payload || !draft) return <Panel title="Admin console" subtitle="Loading configuration"><p className="empty">{message.text || "Loading…"}</p></Panel>;
 
+  const canPublish = courseRole === "admin" || payload.published.permissions.instructorCanPublishConfig;
+
   return <div className="stack">
-    <Panel title="Course configuration" subtitle={`Published version ${payload.version}${payload.publishedAt ? ` (${formatWhen(payload.publishedAt)})` : " (built-in defaults)"} · every publish is versioned, audited, and restorable`} actions={<><button className={tab === "catalogs" ? "active" : ""} onClick={() => setTab("catalogs")}>Catalogs and rules</button><button className={tab === "releases" ? "active" : ""} onClick={() => setTab("releases")}>Assignment releases</button><button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>History</button><SimulationBadge>Synthetic teaching data</SimulationBadge></>}>
+    <PageHeader
+      eyebrow="Course administration"
+      title="Admin console"
+      subtitle={`Published version ${payload.version}${payload.publishedAt ? ` (${formatWhen(payload.publishedAt)})` : " (built-in defaults)"} · every publish is versioned, audited, and restorable`}
+      actions={<SimulationBadge>Synthetic teaching data</SimulationBadge>}
+    />
+    <Panel title="Course configuration" subtitle="Edit catalogs, release windows, and review version history" actions={<><button type="button" className={tab === "catalogs" ? "active" : ""} onClick={() => setTab("catalogs")}>Catalogs and rules</button><button type="button" className={tab === "releases" ? "active" : ""} onClick={() => setTab("releases")}>Assignment releases</button><button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>History</button></>}>
       {payload.invalidSections.length > 0 && <div className="invalid-sections"><strong>Some published sections failed validation and fell back to defaults:</strong><ul>{payload.invalidSections.map((item) => <li key={item.section}>{item.section}: {item.problems.join("; ")}</li>)}</ul></div>}
       {message.text && <p className={`form-message ${message.tone}`} role="status">{message.text}</p>}
       <InlineAlert tone="info" title="Scope"><p>Catalogs are curated teaching examples with synthetic data, not complete code sets. Copyrighted code descriptors are summarized in plain language. Link to authoritative sources in the source field.</p></InlineAlert>
@@ -102,7 +110,7 @@ export function AdminConsole({ courseRole, onConfigPublished }: { courseRole: Co
           {!validation?.success && validation && <ul className="help">{validation.error.issues.slice(0, 6).map((issue, index) => <li key={index}>{issue.path.join(".")}: {issue.message}</li>)}</ul>}
           <div className="publish-bar">
             <Field label="Change summary (required to publish)"><input value={changeSummary} onChange={(e) => setChangeSummary(e.target.value)} placeholder="What changed and why" /></Field>
-            <div className="button-row"><button onClick={() => { const parsed = CourseConfigSchema.safeParse(draft); setProblems(parsed.success ? [] : parsed.error.issues.slice(0, 8).map((issue) => `${issue.path.join(".")}: ${issue.message}`)); setMessage({ text: parsed.success ? "Draft is valid." : "Validation found problems.", tone: parsed.success ? "success" : "error" }); }}>Validate</button><button disabled={busy} onClick={() => save("draft")}>Save draft</button><button className="primary" disabled={busy || !changeSummary.trim() || (courseRole !== "admin" && !draft.permissions.instructorCanPublishConfig)} onClick={() => save("publish")}>Publish</button></div>
+            <div className="button-row"><button type="button" onClick={() => { const parsed = CourseConfigSchema.safeParse(draft); setProblems(parsed.success ? [] : parsed.error.issues.slice(0, 8).map((issue) => `${issue.path.join(".")}: ${issue.message}`)); setMessage({ text: parsed.success ? "Draft is valid." : "Validation found problems.", tone: parsed.success ? "success" : "error" }); }}>Validate</button><button type="button" disabled={busy} onClick={() => save("draft")}>Save draft</button><button type="button" className="primary" disabled={busy || !changeSummary.trim() || !canPublish} onClick={() => save("publish")}>Publish</button></div>
             <small className="help">Dirty sections: {dirty.size ? [...dirty].join(", ") : "none"}. Publishing archives the previous version; students see the new catalogs after their next save.</small>
           </div>
         </Panel>
@@ -112,7 +120,7 @@ export function AdminConsole({ courseRole, onConfigPublished }: { courseRole: Co
     {tab === "releases" && <ReleasePanel releases={payload.releases} assignments={draft.assignments} onChanged={async () => { await load(); onConfigPublished(); }} />}
 
     {tab === "history" && <Panel title="Configuration history" subtitle="Restore republishes an earlier document as a new version">
-      <table className="version-table"><thead><tr><th>Version</th><th>Status</th><th>Summary</th><th>By</th><th>Created</th><th></th></tr></thead><tbody>{payload.versions.map((row) => <tr key={row.version}><td>{row.version}</td><td><Status tone={row.status === "published" ? "good" : row.status === "draft" ? "warn" : "neutral"}>{row.status}</Status></td><td>{row.change_summary ?? "—"}</td><td>{row.created_by}</td><td>{formatWhen(row.created_at)}</td><td>{row.status !== "published" && <button disabled={busy} onClick={() => restore(row.version)}>Restore</button>}</td></tr>)}{!payload.versions.length && <tr><td colSpan={6} className="empty">No versions have been saved. Version 0 is the built-in default.</td></tr>}</tbody></table>
+      <div className="table-scroll"><table className="version-table"><thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Summary</th><th scope="col">By</th><th scope="col">Created</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead><tbody>{payload.versions.map((row) => <tr key={row.version}><td>{row.version}</td><td><Status tone={row.status === "published" ? "good" : row.status === "draft" ? "warn" : "neutral"}>{row.status}</Status></td><td>{row.change_summary ?? "—"}</td><td>{row.created_by}</td><td>{formatWhen(row.created_at)}</td><td>{row.status !== "published" && <button type="button" disabled={busy || !canPublish} onClick={() => restore(row.version)}>Restore</button>}</td></tr>)}{!payload.versions.length && <tr><td colSpan={6} className="empty">No versions have been saved. Version 0 is the built-in default.</td></tr>}</tbody></table></div>
     </Panel>}
   </div>;
 }
@@ -120,12 +128,28 @@ export function AdminConsole({ courseRole, onConfigPublished }: { courseRole: Co
 function CatalogEditor({ rows, onChange }: { rows: Record<string, unknown>[]; onChange: (rows: Record<string, unknown>[]) => void }) {
   const [rawMode, setRawMode] = useState(false);
   const columns = useMemo(() => { const keys = new Set<string>(); rows.forEach((row) => Object.keys(row).forEach((key) => keys.add(key))); return [...keys]; }, [rows]);
-  if (rawMode || !rows.length) return <div><div className="admin-toolbar"><button onClick={() => setRawMode(false)} disabled={!rows.length}>Table view</button></div><JsonEditor value={rows} onChange={(value) => onChange(value as Record<string, unknown>[])} /></div>;
+  if (rawMode || !rows.length) return <div><div className="admin-toolbar"><button type="button" onClick={() => setRawMode(false)} disabled={!rows.length}>Table view</button></div><JsonEditor value={rows} onChange={(value) => onChange(value as Record<string, unknown>[])} /></div>;
   const template = Object.fromEntries(columns.map((key) => [key, typeof rows[0][key] === "number" ? 0 : typeof rows[0][key] === "boolean" ? false : Array.isArray(rows[0][key]) ? [] : typeof rows[0][key] === "object" && rows[0][key] !== null ? {} : ""]));
   return <div>
-    <div className="admin-toolbar"><button onClick={() => onChange([...rows, template])}>Add row</button><button onClick={() => setRawMode(true)}>JSON view</button><span className="spacer" /><small className="help">Arrays and nested objects are edited as JSON text.</small></div>
-    <div style={{ overflowX: "auto" }}><table className="catalog-table"><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}<th></th></tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{columns.map((column) => { const value = row[column]; const set = (next: unknown) => onChange(rows.map((r, i) => (i === index ? { ...r, [column]: next } : r))); if (typeof value === "boolean") return <td key={column} className="narrow"><input type="checkbox" checked={value} onChange={(e) => set(e.target.checked)} aria-label={`${column} row ${index + 1}`} /></td>; if (typeof value === "number") return <td key={column} className="narrow"><input type="number" value={value} onChange={(e) => set(Number(e.target.value))} aria-label={`${column} row ${index + 1}`} /></td>; if (typeof value === "object" && value !== null) return <td key={column}><textarea aria-label={`${column} row ${index + 1}`} defaultValue={JSON.stringify(value)} onBlur={(e) => { try { set(JSON.parse(e.target.value)); } catch { /* keep previous */ } }} /></td>; const text = String(value ?? ""); return <td key={column}>{text.length > 60 ? <textarea aria-label={`${column} row ${index + 1}`} value={text} onChange={(e) => set(e.target.value)} /> : <input aria-label={`${column} row ${index + 1}`} value={text} onChange={(e) => set(e.target.value)} />}</td>; })}<td className="narrow"><button onClick={() => onChange(rows.filter((_, i) => i !== index))} aria-label={`Remove row ${index + 1}`}>Remove</button></td></tr>)}</tbody></table></div>
+    <div className="admin-toolbar"><button type="button" onClick={() => onChange([...rows, template])}>Add row</button><button type="button" onClick={() => setRawMode(true)}>JSON view</button><span className="spacer" /><small className="help">Arrays and nested objects are edited as JSON text.</small></div>
+    <div className="table-scroll"><table className="catalog-table"><thead><tr>{columns.map((column) => <th scope="col" key={column}>{column}</th>)}<th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{columns.map((column) => { const value = row[column]; const set = (next: unknown) => onChange(rows.map((r, i) => (i === index ? { ...r, [column]: next } : r))); if (typeof value === "boolean") return <td key={column} className="narrow"><input type="checkbox" checked={value} onChange={(e) => set(e.target.checked)} aria-label={`${column} row ${index + 1}`} /></td>; if (typeof value === "number") return <td key={column} className="narrow"><input type="number" value={value} onChange={(e) => set(Number(e.target.value))} aria-label={`${column} row ${index + 1}`} /></td>; if (typeof value === "object" && value !== null) return <td key={column}><JsonCell label={`${column} row ${index + 1}`} value={value} onChange={set} /></td>; const text = String(value ?? ""); return <td key={column}><textarea rows={text.length > 60 ? 3 : 1} aria-label={`${column} row ${index + 1}`} value={text} onChange={(e) => set(e.target.value)} /></td>; })}<td className="narrow"><button type="button" onClick={() => onChange(rows.filter((_, i) => i !== index))} aria-label={`Remove row ${index + 1}`}>Remove</button></td></tr>)}</tbody></table></div>
   </div>;
+}
+
+function JsonCell({ label, value, onChange }: { label: string; value: unknown; onChange: (next: unknown) => void }) {
+  const serialized = JSON.stringify(value);
+  const [text, setText] = useState(serialized);
+  useEffect(() => { setText(serialized); }, [serialized]);
+  return (
+    <textarea
+      aria-label={label}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        try { onChange(JSON.parse(text)); } catch { setText(serialized); }
+      }}
+    />
+  );
 }
 
 function JsonEditor({ value, onChange, schemaKey }: { value: unknown; onChange: (value: unknown) => void; schemaKey?: keyof CourseConfig }) {
@@ -158,20 +182,21 @@ function AssignmentEditor({ assignments, onChange }: { assignments: CourseAssign
       <Field label="Release state (release table overrides)"><select value={active.releaseState} onChange={(e) => set({ releaseState: e.target.value as CourseAssignment["releaseState"] })}><option>hidden</option><option>released</option><option>closed</option></select></Field>
     </div>
     <Field label="Scenario"><textarea rows={3} value={active.scenario} onChange={(e) => set({ scenario: e.target.value })} /></Field>
-    <Field label="Objectives (one per line)"><textarea rows={4} value={active.objectives.join("\n")} onChange={(e) => set({ objectives: e.target.value.split("\n").filter(Boolean) })} /></Field>
-    <Field label="Workflow steps (one per line)"><textarea rows={5} value={active.workflow.join("\n")} onChange={(e) => set({ workflow: e.target.value.split("\n").filter(Boolean) })} /></Field>
+    <Field label="Objectives (one per line)"><textarea rows={4} value={active.objectives.join("\n")} onChange={(e) => set({ objectives: e.target.value.split("\n") })} onBlur={() => set({ objectives: active.objectives.map((line) => line.trim()).filter(Boolean) })} /></Field>
+    <Field label="Workflow steps (one per line)"><textarea rows={5} value={active.workflow.join("\n")} onChange={(e) => set({ workflow: e.target.value.split("\n") })} onBlur={() => set({ workflow: active.workflow.map((line) => line.trim()).filter(Boolean) })} /></Field>
     <Field label="Submission prompt"><textarea rows={3} value={active.submissionPrompt} onChange={(e) => set({ submissionPrompt: e.target.value })} /></Field>
     <h3>Required actions</h3>
-    <table className="catalog-table"><thead><tr><th>Action</th><th>Label</th><th>Minimum</th><th>Context match</th><th></th></tr></thead><tbody>{active.requirements.map((requirement, index) => <tr key={index}><td><select value={requirement.action} onChange={(e) => set({ requirements: active.requirements.map((r, i) => (i === index ? { ...r, action: e.target.value } : r)) })}>{ACTION_IDS.map((id) => <option key={id}>{id}</option>)}</select></td><td><input value={requirement.label} onChange={(e) => set({ requirements: active.requirements.map((r, i) => (i === index ? { ...r, label: e.target.value } : r)) })} /></td><td className="narrow"><input type="number" min={1} value={requirement.minimumCount} onChange={(e) => set({ requirements: active.requirements.map((r, i) => (i === index ? { ...r, minimumCount: Number(e.target.value) } : r)) })} /></td><td><input value={requirement.contextMatch ?? ""} onChange={(e) => set({ requirements: active.requirements.map((r, i) => (i === index ? { ...r, contextMatch: e.target.value || undefined } : r)) })} placeholder="optional prefix" /></td><td className="narrow"><button onClick={() => set({ requirements: active.requirements.filter((_, i) => i !== index) })}>Remove</button></td></tr>)}</tbody></table>
-    <button onClick={() => set({ requirements: [...active.requirements, { action: ACTION_IDS[0], label: "New requirement", minimumCount: 1 }] })}>Add requirement</button>
+    <div className="table-scroll"><table className="catalog-table"><thead><tr><th scope="col">Action</th><th scope="col">Label</th><th scope="col">Minimum</th><th scope="col">Context match</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>{active.requirements.map((requirement, index) => <tr key={index}><td><select aria-label={`Requirement ${index + 1} action`} value={requirement.action} onChange={(e) => set({ requirements: active.requirements.map((r, i) => (i === index ? { ...r, action: e.target.value } : r)) })}>{ACTION_IDS.map((id) => <option key={id}>{id}</option>)}</select></td><td><input aria-label={`Requirement ${index + 1} label`} value={requirement.label} onChange={(e) => set({ requirements: active.requirements.map((r, i) => (i === index ? { ...r, label: e.target.value } : r)) })} /></td><td className="narrow"><input aria-label={`Requirement ${index + 1} minimum count`} type="number" min={1} value={requirement.minimumCount} onChange={(e) => set({ requirements: active.requirements.map((r, i) => (i === index ? { ...r, minimumCount: Number(e.target.value) } : r)) })} /></td><td><input aria-label={`Requirement ${index + 1} context match`} value={requirement.contextMatch ?? ""} onChange={(e) => set({ requirements: active.requirements.map((r, i) => (i === index ? { ...r, contextMatch: e.target.value || undefined } : r)) })} placeholder="optional prefix" /></td><td className="narrow"><button type="button" aria-label={`Remove requirement ${index + 1}`} onClick={() => set({ requirements: active.requirements.filter((_, i) => i !== index) })}>Remove</button></td></tr>)}</tbody></table></div>
+    <button type="button" onClick={() => set({ requirements: [...active.requirements, { action: ACTION_IDS[0], label: "New requirement", minimumCount: 1 }] })}>Add requirement</button>
     <h3>Rubric (must total 100 · currently {rubricTotal})</h3>
-    <table className="catalog-table"><thead><tr><th>Criterion</th><th>Points</th><th>Standard</th><th></th></tr></thead><tbody>{active.rubric.map((item, index) => <tr key={index}><td><input value={item.criterion} onChange={(e) => set({ rubric: active.rubric.map((r, i) => (i === index ? { ...r, criterion: e.target.value } : r)) })} /></td><td className="narrow"><input type="number" min={0} value={item.points} onChange={(e) => set({ rubric: active.rubric.map((r, i) => (i === index ? { ...r, points: Number(e.target.value) } : r)) })} /></td><td><textarea value={item.standard} onChange={(e) => set({ rubric: active.rubric.map((r, i) => (i === index ? { ...r, standard: e.target.value } : r)) })} /></td><td className="narrow"><button onClick={() => set({ rubric: active.rubric.filter((_, i) => i !== index) })}>Remove</button></td></tr>)}</tbody></table>
-    <button onClick={() => set({ rubric: [...active.rubric, { criterion: "New criterion", points: 0, standard: "" }] })}>Add criterion</button>
+    <div className="table-scroll"><table className="catalog-table"><thead><tr><th scope="col">Criterion</th><th scope="col">Points</th><th scope="col">Standard</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>{active.rubric.map((item, index) => <tr key={index}><td><input aria-label={`Rubric criterion ${index + 1} name`} value={item.criterion} onChange={(e) => set({ rubric: active.rubric.map((r, i) => (i === index ? { ...r, criterion: e.target.value } : r)) })} /></td><td className="narrow"><input aria-label={`Rubric criterion ${index + 1} points`} type="number" min={0} value={item.points} onChange={(e) => set({ rubric: active.rubric.map((r, i) => (i === index ? { ...r, points: Number(e.target.value) } : r)) })} /></td><td><textarea aria-label={`Rubric criterion ${index + 1} standard`} value={item.standard} onChange={(e) => set({ rubric: active.rubric.map((r, i) => (i === index ? { ...r, standard: e.target.value } : r)) })} /></td><td className="narrow"><button type="button" aria-label={`Remove rubric criterion ${index + 1}`} onClick={() => set({ rubric: active.rubric.filter((_, i) => i !== index) })}>Remove</button></td></tr>)}</tbody></table></div>
+    <button type="button" onClick={() => set({ rubric: [...active.rubric, { criterion: "New criterion", points: 0, standard: "" }] })}>Add criterion</button>
   </div>;
 }
 
 function ReleasePanel({ releases, assignments, onChanged }: { releases: AssignmentRelease[]; assignments: CourseAssignment[]; onChanged: () => Promise<void> }) {
   const [message, setMessage] = useState("");
+  const [savingId, setSavingId] = useState<string | null>(null);
   const [forms, setForms] = useState<Record<string, { state: string; dueAt: string; closeAt: string; releaseAt: string; acceptLate: boolean }>>({});
   useEffect(() => {
     const next: typeof forms = {};
@@ -182,17 +207,21 @@ function ReleasePanel({ releases, assignments, onChanged }: { releases: Assignme
     setForms(next);
   }, [releases, assignments]);
   async function save(id: string) {
+    if (savingId) return;
     const form = forms[id];
+    setSavingId(id);
     try {
       await postJson("/api/admin/releases", { assignmentId: id, state: form.state, dueAt: form.dueAt || null, closeAt: form.closeAt || null, releaseAt: form.releaseAt || null, acceptLate: form.acceptLate });
       setMessage(`Release settings saved for ${id}.`);
       await onChanged();
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : "Save failed.");
+    } finally {
+      setSavingId(null);
     }
   }
   return <Panel title="Assignment releases" subtitle="Release state and due dates here override the configured assignment values">
     {message && <p className={`form-message ${message.startsWith("Release") ? "success" : "error"}`}>{message}</p>}
-    <div className="release-grid">{assignments.map((assignment) => { const form = forms[assignment.id]; if (!form) return null; const set = (patch: Partial<typeof form>) => setForms({ ...forms, [assignment.id]: { ...form, ...patch } }); return <article className="release-card" key={assignment.id}><strong>{assignment.id} · {assignment.shortTitle}</strong><Field label="State"><select value={form.state} onChange={(e) => set({ state: e.target.value })}><option>hidden</option><option>released</option><option>closed</option></select></Field><Field label="Release at (ISO, optional)"><input value={form.releaseAt} onChange={(e) => set({ releaseAt: e.target.value })} placeholder="2026-10-05T18:00:00-04:00" /></Field><Field label="Due at (ISO with offset)"><input value={form.dueAt} onChange={(e) => set({ dueAt: e.target.value })} /></Field><Field label="Close at (ISO, optional)"><input value={form.closeAt} onChange={(e) => set({ closeAt: e.target.value })} /></Field><label className="field"><span><input type="checkbox" checked={form.acceptLate} onChange={(e) => set({ acceptLate: e.target.checked })} /> Accept late submissions (marked late)</span></label><button className="primary" onClick={() => save(assignment.id)}>Save</button></article>; })}</div>
+    <div className="release-grid">{assignments.map((assignment) => { const form = forms[assignment.id]; if (!form) return null; const set = (patch: Partial<typeof form>) => setForms({ ...forms, [assignment.id]: { ...form, ...patch } }); return <article className="release-card" key={assignment.id}><strong>{assignment.id} · {assignment.shortTitle}</strong><Field label="State"><select value={form.state} onChange={(e) => set({ state: e.target.value })}><option>hidden</option><option>released</option><option>closed</option></select></Field><Field label="Release at (ISO, optional)"><input value={form.releaseAt} onChange={(e) => set({ releaseAt: e.target.value })} placeholder="2026-10-05T18:00:00-04:00" /></Field><Field label="Due at (ISO with offset)"><input value={form.dueAt} onChange={(e) => set({ dueAt: e.target.value })} /></Field><Field label="Close at (ISO, optional)"><input value={form.closeAt} onChange={(e) => set({ closeAt: e.target.value })} /></Field><label className="field"><span><input type="checkbox" checked={form.acceptLate} onChange={(e) => set({ acceptLate: e.target.checked })} /> Accept late submissions (marked late)</span></label><button type="button" className="primary" disabled={savingId !== null} onClick={() => save(assignment.id)}>{savingId === assignment.id ? "Saving…" : "Save"}</button></article>; })}</div>
   </Panel>;
 }

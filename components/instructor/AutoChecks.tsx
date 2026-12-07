@@ -38,10 +38,15 @@ function yesNo(value: boolean | null, yes = "Yes", no = "No") {
 }
 
 /** Instructor-only accuracy view for the AI review, AI replies, and tickets. Never shown to students. */
-export function AutoChecks({ checks }: { checks: AutoChecksPayload | null | undefined }) {
+export function AutoChecks({ checks, source = "live" }: { checks: AutoChecksPayload | null | undefined; source?: "pre_submit" | "live" }) {
   if (!checks || (!checks.aiReview && !checks.aiReplies.length && !checks.tickets.length)) return null;
   return (
-    <Panel title="Auto-checks against the answer key" subtitle="Computed on the server from the student's current workspace; students never see the key">
+    <Panel
+      title="Auto-checks against the answer key"
+      subtitle={source === "pre_submit"
+        ? "Computed on the server from the student's pre-submission workspace snapshot; students never see the key"
+        : "Computed on the server from the student's current workspace; students never see the key"}
+    >
       <div className="autochecks">
         {checks.aiReview && (
           <section>
@@ -58,41 +63,45 @@ export function AutoChecks({ checks }: { checks: AutoChecksPayload | null | unde
         {checks.aiReplies.length > 0 && (
           <section>
             <h3>AI-drafted In Basket replies</h3>
-            <table>
-              <thead><tr><th>Item</th><th>Decision</th><th>Safe</th><th>Issues named</th><th>Key</th></tr></thead>
-              <tbody>
-                {checks.aiReplies.map((reply) => (
-                  <tr key={reply.itemId}>
-                    <td>{reply.itemId}</td>
-                    <td>{reply.outcome ?? "—"}</td>
-                    <td>{yesNo(reply.safe, "Safe", "Unsafe send")}</td>
-                    <td>{reply.issuesFound}/{reply.issuesExpected}</td>
-                    <td><small>{reply.note}</small></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th scope="col">Item</th><th scope="col">Decision</th><th scope="col">Safe</th><th scope="col">Issues named</th><th scope="col">Key</th></tr></thead>
+                <tbody>
+                  {checks.aiReplies.map((reply) => (
+                    <tr key={reply.itemId}>
+                      <td>{reply.itemId}</td>
+                      <td>{reply.outcome ?? "—"}</td>
+                      <td>{yesNo(reply.safe, "Safe", "Unsafe send")}</td>
+                      <td>{reply.issuesFound}/{reply.issuesExpected}</td>
+                      <td><small>{reply.note}</small></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
         {checks.tickets.length > 0 && (
           <section>
             <h3>Analyst tickets</h3>
-            <table>
-              <thead><tr><th>Ticket</th><th>Status</th><th>Root cause</th><th>Evidence</th><th>Triage</th><th>Notify missing</th><th>Expected finding</th></tr></thead>
-              <tbody>
-                {checks.tickets.map((ticket) => (
-                  <tr key={ticket.id}>
-                    <td><strong>{ticket.id}</strong><small>{ticket.subject}</small></td>
-                    <td>{ticket.status}</td>
-                    <td>{yesNo(ticket.rootCauseCorrect, "Correct", "Incorrect")}</td>
-                    <td>{ticket.evidenceHits}/{ticket.evidenceExpected}{ticket.distractorsCited ? <small>{ticket.distractorsCited} distractor(s)</small> : null}</td>
-                    <td>{yesNo(ticket.categoryOk, "Category ok", "Category off")} {yesNo(ticket.priorityOk, "Priority ok", "Priority off")}</td>
-                    <td><small>{ticket.notifyMissing.join(", ") || "—"}</small></td>
-                    <td><small>{ticket.expectedFinding}</small></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th scope="col">Ticket</th><th scope="col">Status</th><th scope="col">Root cause</th><th scope="col">Evidence</th><th scope="col">Triage</th><th scope="col">Notify missing</th><th scope="col">Expected finding</th></tr></thead>
+                <tbody>
+                  {checks.tickets.map((ticket) => (
+                    <tr key={ticket.id}>
+                      <td><strong>{ticket.id}</strong><small>{ticket.subject}</small></td>
+                      <td>{ticket.status}</td>
+                      <td>{yesNo(ticket.rootCauseCorrect, "Correct", "Incorrect")}</td>
+                      <td>{ticket.evidenceHits}/{ticket.evidenceExpected}{ticket.distractorsCited ? <small>{ticket.distractorsCited} distractor(s)</small> : null}</td>
+                      <td>{yesNo(ticket.categoryOk, "Category ok", "Category off")} {yesNo(ticket.priorityOk, "Priority ok", "Priority off")}</td>
+                      <td><small>{ticket.notifyMissing.join(", ") || "—"}</small></td>
+                      <td><small>{ticket.expectedFinding}</small></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
       </div>

@@ -5,13 +5,17 @@ import GoogleProvider from "next-auth/providers/google";
 import { createCourseAdminClient, ensureCourseUser, getCourseRole, isConfiguredInstructor, isFordhamEmail, isTestEmail, normalizeEmail } from "@/lib/server/course-db";
 import { loadPublishedConfig } from "@/lib/server/config";
 
-/** When roster-only sign-in is published, only enrolled (non-dropped) accounts and configured instructors may enter. */
+/** When roster-only sign-in is published, only enrolled (non-dropped) accounts and configured instructors may enter. Dropped accounts are always denied. */
 async function allowedByRoster(email: string) {
   if (isConfiguredInstructor(email)) return true;
-  const { config } = await loadPublishedConfig(createCourseAdminClient());
+  const admin = createCourseAdminClient();
+  const [{ config }, { data }] = await Promise.all([
+    loadPublishedConfig(admin),
+    admin.from("ehr_course_users").select("enrollment_status,role").eq("email", email).maybeSingle(),
+  ]);
+  if (data?.enrollment_status === "dropped") return false;
   if (!config.permissions.rosterOnlySignIn) return true;
-  const { data } = await createCourseAdminClient().from("ehr_course_users").select("enrollment_status,role").eq("email", email).maybeSingle();
-  return Boolean(data && data.enrollment_status !== "dropped");
+  return Boolean(data);
 }
 
 /**

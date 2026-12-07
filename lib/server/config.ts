@@ -1,3 +1,4 @@
+import { defaultAssignments } from "../assignments";
 import { defaultCourseConfig } from "../config/defaults";
 import { mergeConfig } from "../config/merge";
 import type { CourseAssignment, CourseConfig } from "../config/types";
@@ -59,9 +60,18 @@ export function formatDueLabel(iso: string): string {
   }
 }
 
+/** Apply syllabus assignment weights (A1–A4 equal shares) consistently across views and CSV exports. */
+export function withSyllabusWeights(assignments: CourseAssignment[]): CourseAssignment[] {
+  const byId = new Map(defaultAssignments.map((item) => [item.id, item.weightPercent]));
+  return assignments.map((assignment) => {
+    const weight = byId.get(assignment.id);
+    return weight == null ? assignment : { ...assignment, weightPercent: weight };
+  });
+}
+
 export async function loadEffectiveAssignments(admin: AdminClient) {
   const [loaded, releases] = await Promise.all([loadPublishedConfig(admin), loadReleases(admin)]);
-  return { ...loaded, releases, assignments: applyReleases(loaded.config.assignments, releases) };
+  return { ...loaded, releases, assignments: withSyllabusWeights(applyReleases(loaded.config.assignments, releases)) };
 }
 
 export async function listConfigVersions(admin: AdminClient) {

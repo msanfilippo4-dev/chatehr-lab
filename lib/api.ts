@@ -17,7 +17,9 @@ export class ClientApiError extends Error {
  * page (the session expired); other errors surface the server's safe message.
  */
 export async function apiFetch<T = unknown>(input: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(input, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}) } });
+  const headers = new Headers(init.headers);
+  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const response = await fetch(input, { cache: "no-store", ...init, headers });
   let payload: { error?: string; code?: string; details?: unknown } & Record<string, unknown> = {};
   const text = await response.text();
   try {
@@ -26,7 +28,8 @@ export async function apiFetch<T = unknown>(input: string, init: RequestInit = {
     payload = { error: "The course service returned an unexpected response." };
   }
   if (response.status === 401 && typeof window !== "undefined") {
-    window.location.assign(`/login?callbackUrl=${encodeURIComponent(window.location.pathname)}&reason=expired`);
+    const callback = `${window.location.pathname}${window.location.search}`;
+    window.location.assign(`/login?callbackUrl=${encodeURIComponent(callback)}&reason=expired`);
     throw new ClientApiError(401, "Your session expired. Sign in again.", "UNAUTHORIZED");
   }
   if (!response.ok) throw new ClientApiError(response.status, payload.error ?? `Request failed (${response.status}).`, payload.code ?? "ERROR", payload.details);

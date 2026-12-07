@@ -5,6 +5,7 @@ import { buildInitialState } from "./seed";
 const DB_NAME = "fordham-ehr-practice-v3";
 const STORE = "course-state";
 const KEY = "active";
+const LS_PREFIX = "fordms-browser-copy:";
 export const EXPORT_FORMAT = "fordms-workspace-export";
 export const EXPORT_FORMAT_VERSION = 4;
 
@@ -77,47 +78,99 @@ export async function inspectBrowserCopies(owner: string) {
   return { copies, issue };
 }
 
-export async function loadBrowserCopy(owner: string): Promise<BrowserCopy | null> {
-  if (typeof indexedDB === "undefined" || storageUnavailable()) throw new Error("IndexedDB is unavailable");
-  const db = await open();
+function readLocalStorageCopy(owner: string): BrowserCopy | null {
+  if (typeof window === "undefined" || storageUnavailable()) return null;
   try {
-    return await new Promise<BrowserCopy | null>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readonly");
-      const store = tx.objectStore(STORE);
-      const account = store.get(owner);
-      const legacy = store.get(KEY);
-      tx.oncomplete = () => {
-        try {
-          if (sameOwner(account.result?.workspace, owner)) {
-            resolve({ ...account.result, workspace: normalizeState(account.result.workspace) });
-          } else if (sameOwner(legacy.result, owner)) {
-            resolve({ workspace: normalizeState(legacy.result), revision: "legacy", baseSavedAt: null, pending: true });
-          } else resolve(null);
-        } catch (error) { reject(error); }
-      };
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally { db.close(); }
+    const raw = window.localStorage.getItem(`${LS_PREFIX}${owner.toLowerCase()}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BrowserCopy>;
+    if (!sameOwner(parsed.workspace, owner)) return null;
+    return {
+      workspace: normalizeState(parsed.workspace, owner),
+      revision: typeof parsed.revision === "string" ? parsed.revision : "fallback",
+      baseSavedAt: typeof parsed.baseSavedAt === "string" ? parsed.baseSavedAt : null,
+      pending: parsed.pending !== false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalStorageCopy(owner: string, copy: BrowserCopy, acknowledge: boolean): boolean {
+  if (typeof window === "undefined" || storageUnavailable()) return false;
+  try {
+    const key = `${LS_PREFIX}${owner.toLowerCase()}`;
+    if (acknowledge) {
+      const existing = readLocalStorageCopy(owner);
+      if (existing && existing.revision !== copy.revision) return true;
+    }
+    window.localStorage.setItem(key, JSON.stringify(copy));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadBrowserCopy(owner: string): Promise<BrowserCopy | null> {
+  if (storageUnavailable()) throw new Error("IndexedDB is unavailable");
+  if (typeof indexedDB === "undefined") return readLocalStorageCopy(owner);
+  try {
+    const db = await open();
+    try {
+      const idbCopy = await new Promise<BrowserCopy | null>((resolve, reject) => {
+        const tx = db.transaction(STORE, "readonly");
+        const store = tx.objectStore(STORE);
+        const account = store.get(owner);
+        const legacy = store.get(KEY);
+        tx.oncomplete = () => {
+          try {
+            if (sameOwner(account.result?.workspace, owner)) {
+              resolve({ ...account.result, workspace: normalizeState(account.result.workspace) });
+            } else if (sameOwner(legacy.result, owner)) {
+              resolve({ workspace: normalizeState(legacy.result), revision: "legacy", baseSavedAt: null, pending: true });
+            } else resolve(null);
+          } catch (error) { reject(error); }
+        };
+        tx.onabort = () => reject(tx.error);
+      });
+      return idbCopy ?? readLocalStorageCopy(owner);
+    } finally { db.close(); }
+  } catch {
+    const fallback = readLocalStorageCopy(owner);
+    if (fallback) return fallback;
+    throw new Error("IndexedDB is unavailable");
+  }
 }
 
 // Update the acknowledgement only for the exact local revision that finished syncing.
 export async function writeBrowserCopy(owner: string, copy: BrowserCopy, acknowledge = false) {
-  if (typeof indexedDB === "undefined" || storageUnavailable()) throw new Error("IndexedDB is unavailable");
-  const db = await open();
+  if (storageUnavailable()) throw new Error("IndexedDB is unavailable");
+  if (typeof indexedDB === "undefined") {
+    if (!writeLocalStorageCopy(owner, copy, acknowledge)) throw new Error("Browser storage is unavailable");
+    return;
+  }
   try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      const store = tx.objectStore(STORE);
-      if (acknowledge) {
-        const request = store.get(owner);
-        request.onsuccess = () => {
-          if (request.result?.revision === copy.revision) store.put(copy, owner);
-        };
-      } else store.put(copy, owner);
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally { db.close(); }
+    const db = await open();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE, "readwrite");
+        const store = tx.objectStore(STORE);
+        if (acknowledge) {
+          const request = store.get(owner);
+          request.onsuccess = () => {
+            if (request.result?.revision === copy.revision) store.put(copy, owner);
+          };
+        } else store.put(copy, owner);
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+      // Mirror lightweight acknowledgement/backup best-effort; never fail if localStorage quota is full.
+      writeLocalStorageCopy(owner, copy, acknowledge);
+    } finally { db.close(); }
+  } catch (error) {
+    if (writeLocalStorageCopy(owner, copy, acknowledge)) return;
+    throw error;
+  }
 }
 
 // Postgres JSONB may reorder object keys between a save and a readback.
@@ -146,7 +199,43 @@ export function recoveryChoice(copy: BrowserCopy | null, cloud: EHRState | null 
   return "choose";
 }
 
+export interface WorkspaceDiffSummary {
+  browserActions: number;
+  cloudActions: number;
+  browserLatestAt: string | null;
+  cloudLatestAt: string | null;
+  drafts: { assignmentId: string; browserChars: number; cloudChars: number }[];
+}
+
+export function summarizeWorkspaceDiff(browser: EHRState, cloud: EHRState): WorkspaceDiffSummary {
+  const assignmentIds = [...new Set([
+    ...Object.keys(browser.assignmentDrafts ?? {}),
+    ...Object.keys(cloud.assignmentDrafts ?? {}),
+  ])].sort();
+  const drafts = assignmentIds
+    .map((assignmentId) => ({
+      assignmentId,
+      browserChars: browser.assignmentDrafts?.[assignmentId]?.length ?? 0,
+      cloudChars: cloud.assignmentDrafts?.[assignmentId]?.length ?? 0,
+    }))
+    .filter((row) => row.browserChars > 0 || row.cloudChars > 0);
+  return {
+    browserActions: browser.audit.length,
+    cloudActions: cloud.audit.length,
+    browserLatestAt: browser.audit[0]?.timestamp ?? null,
+    cloudLatestAt: cloud.audit[0]?.timestamp ?? null,
+    drafts,
+  };
+}
+
 export async function clearLocalState(): Promise<void> {
+  if (typeof window !== "undefined" && !storageUnavailable()) {
+    try {
+      for (const key of Object.keys(window.localStorage)) {
+        if (key.startsWith(LS_PREFIX)) window.localStorage.removeItem(key);
+      }
+    } catch { /* ignore storage errors */ }
+  }
   if (typeof indexedDB === "undefined" || storageUnavailable()) return;
   const db = await open();
   await new Promise<void>((resolve, reject) => {
@@ -213,7 +302,20 @@ export function normalizeState(value: unknown, owner?: string): EHRState {
     throw new Error("Unsupported workspace version");
   }
   const base = buildInitialState();
-  const audit: AuditEvent[] = Array.isArray(raw.audit) ? raw.audit.filter((event) => event && typeof event === "object" && typeof (event as AuditEvent).id === "string").slice(0, AUDIT_LIMIT) : [];
+  const audit: AuditEvent[] = Array.isArray(raw.audit)
+    ? raw.audit
+      .filter((event): event is AuditEvent => Boolean(event && typeof event === "object" && typeof (event as AuditEvent).id === "string" && typeof (event as AuditEvent).action === "string"))
+      .slice(0, AUDIT_LIMIT)
+      .map((event) => ({
+        ...event,
+        id: String(event.id).slice(0, 64),
+        actor: String(event.actor ?? "").slice(0, 80),
+        action: String(event.action).slice(0, 80),
+        patientId: event.patientId ? String(event.patientId).slice(0, 40) : undefined,
+        detail: String(event.detail ?? ""),
+        context: event.context ? String(event.context).slice(0, 200) : undefined,
+      }))
+    : [];
   const meta = { ...base.meta, ...(raw.meta ?? {}) };
   if (owner) meta.owner = owner;
   const upgrading = (raw.version ?? 0) < 4;
@@ -251,6 +353,10 @@ export function normalizeState(value: unknown, owner?: string): EHRState {
     claims: raw.claims ?? base.claims,
     tickets: raw.tickets ?? base.tickets,
     assignmentDrafts: raw.assignmentDrafts ?? {},
+    ...(raw.aiReviewDraft ? { aiReviewDraft: raw.aiReviewDraft } : {}),
+    ...(raw.goLiveDraft ? { goLiveDraft: raw.goLiveDraft } : {}),
+    ...(raw.noteDrafts ? { noteDrafts: raw.noteDrafts } : {}),
+    ...(raw.inBasketDrafts ? { inBasketDrafts: raw.inBasketDrafts } : {}),
   };
 }
 

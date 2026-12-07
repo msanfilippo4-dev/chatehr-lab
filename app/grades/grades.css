@@ -24,7 +24,10 @@
 .grades-quiz-details, .grades-evidence { margin-top: 18px; padding: 0 16px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .grades-quiz-details > summary { padding-left: 0; }
 .grades-quiz-details ul { margin: 0; }
-.grades-evidence h3 { margin: 14px 0 10px; font-size: 16px; }
+.grades-evidence h2, .grades-evidence h3 { margin: 14px 0 10px; font-size: 16px; }
 .grades-evidence dl { margin: 0; }
-.grades-evidence dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; max-width: 380px; margin: 6px 0; }
+.grades-evidence dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; max-width: 440px; margin: 6px 0; }
 .grades-evidence dd { margin: 0; font-weight: 650; }
+@media print {
+  .grades-table thead th { background: #e8ecf2 !important; color: #000 !important; border-bottom: 2px solid #000; }
+}

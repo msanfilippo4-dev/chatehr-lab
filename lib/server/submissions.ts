@@ -119,6 +119,7 @@ export async function createSubmissionVersion(admin: AdminClient, input: {
 export async function applyRubricGrade(admin: AdminClient, input: {
   email: string;
   assignment: CourseAssignment;
+  version?: number;
   rubric?: { criterionIndex: number; pointsAwarded: number; comment?: string }[];
   score?: number;
   feedback: string;
@@ -133,12 +134,15 @@ export async function applyRubricGrade(admin: AdminClient, input: {
     .maybeSingle();
   if (error) throw error;
   if (!header) throw new ApiError(404, "No submitted assignment was found for that student.", "NOT_FOUND");
+  if (input.version != null && input.version !== header.version) {
+    throw new ApiError(409, `The student submitted version ${header.version} while you were reviewing version ${input.version}. Reload the submission before saving.`, "VERSION_CONFLICT");
+  }
 
   let score = input.score ?? null;
   let rubricRows: { submission_id: string; version: number; criterion_index: number; criterion: string; points_possible: number; points_awarded: number; comment: string | null; graded_by: string; graded_at: string }[] = [];
+  const seen = new Set<number>();
   const now = new Date().toISOString();
   if (input.rubric && input.rubric.length) {
-    const seen = new Set<number>();
     for (const item of input.rubric) {
       const criterion = input.assignment.rubric[item.criterionIndex];
       if (!criterion) throw new ApiError(400, `Rubric criterion ${item.criterionIndex} does not exist for ${input.assignment.id}.`, "VALIDATION");
@@ -150,16 +154,33 @@ export async function applyRubricGrade(admin: AdminClient, input: {
     if (input.finalize && seen.size !== input.assignment.rubric.length) throw new ApiError(400, "Score every rubric criterion before finalizing the grade.", "VALIDATION");
     score = Math.round(rubricRows.reduce((sum, row) => sum + row.points_awarded, 0) * 100) / 100;
   }
-  if (score == null) throw new ApiError(400, "Provide rubric scores or an overall score.", "VALIDATION");
+  if (input.finalize && score == null) throw new ApiError(400, "Provide rubric scores or an overall score.", "VALIDATION");
 
-  if (rubricRows.length) {
-    const { error: rubricError } = await admin.from("ehr_rubric_scores").upsert(rubricRows, { onConflict: "submission_id,version,criterion_index" });
-    if (rubricError) throw rubricError;
+  if (input.rubric !== undefined) {
+    if (rubricRows.length) {
+      const { error: rubricError } = await admin.from("ehr_rubric_scores").upsert(rubricRows, { onConflict: "submission_id,version,criterion_index" });
+      if (rubricError) throw rubricError;
+    }
+    // Remove stale partial scores for criteria that the instructor cleared.
+    const existingRubric = await admin
+      .from("ehr_rubric_scores")
+      .select("criterion_index")
+      .eq("submission_id", header.id)
+      .eq("version", header.version);
+    if (!existingRubric.error && existingRubric.data?.length) {
+      const removed = existingRubric.data.map((row) => row.criterion_index).filter((index) => !seen.has(index));
+      if (removed.length) {
+        await admin.from("ehr_rubric_scores").delete().eq("submission_id", header.id).eq("version", header.version).in("criterion_index", removed);
+      }
+    }
   }
 
+  // Never overwrite released feedback on an already-graded submission during a partial (unreleased) save.
   const update = input.finalize
     ? { score, rubric_total: score, feedback: input.feedback, status: "graded", graded_at: now, graded_by: input.actor, returned_at: null, returned_by: null, return_comment: null }
-    : { rubric_total: score, feedback: input.feedback };
+    : header.status === "graded"
+      ? { rubric_total: score }
+      : { rubric_total: score, feedback: input.feedback };
   const { data, error: updateError } = await admin.from("ehr_assignment_submissions").update(update).eq("id", header.id).select("assignment_id,status,score,rubric_total,feedback,graded_at,version").maybeSingle();
   if (updateError) throw updateError;
 

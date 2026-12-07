@@ -68,8 +68,8 @@ function IdentityQueue({ state, active, onSelect }: ViewProps & { active: Identi
 }
 
 function ComparePanel({ dispatch, selectPatient, readOnly, active, first, second }: ViewProps & { active: IdentityReview; first: Patient; second: Patient }) {
-  const [decision, setDecision] = useState<IdentityReview["decision"]>();
-  const [note, setNote] = useState("");
+  const [decision, setDecision] = useState<IdentityReview["decision"] | undefined>(active.decision);
+  const [note, setNote] = useState(active.note ?? "");
   const [message, setMessage] = useState("");
   const counts = { Match: 0, Unverified: 0, Difference: 0 };
   for (const signal of active.signals) counts[signal.strength] += 1;
@@ -105,7 +105,7 @@ function ComparePanel({ dispatch, selectPatient, readOnly, active, first, second
       </table>
       <div className="decision-box">
         <Field label="Identity decision">
-          <select aria-label="Identity decision" value={decision ?? active.decision ?? ""} onChange={(event) => setDecision(event.target.value as IdentityReview["decision"])} disabled={readOnly}>
+          <select aria-label="Identity decision" value={decision ?? ""} onChange={(event) => setDecision((event.target.value || undefined) as IdentityReview["decision"])} disabled={readOnly}>
             <option value="">Choose a decision</option>
             <option>Same person — queue merge</option>
             <option>Different people — retain both</option>
@@ -116,7 +116,7 @@ function ComparePanel({ dispatch, selectPatient, readOnly, active, first, second
           <textarea
             aria-label="Identity review reasoning"
             rows={4}
-            value={note || active.note || ""}
+            value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="Cite the identifiers that support your decision and any verification still needed."
             disabled={readOnly}

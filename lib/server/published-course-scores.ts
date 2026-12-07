@@ -9,7 +9,7 @@ const scores = z.object({
   course: z.literal("HINF6105-Fall2026"),
   asOf: z.string().datetime(),
   students: z.array(z.object({
-    email: z.string().email().endsWith("@fordham.edu").toLowerCase(),
+    email: z.string().trim().toLowerCase().email().endsWith("@fordham.edu"),
     quizzes: score,
     participation: score,
     breakoutWeeks: z.array(z.number().int().positive()).optional(),
@@ -23,7 +23,7 @@ export type PublishedCourseScores = Pick<z.infer<typeof scores>["students"][numb
 /** The caller has already verified the course session. Student requests return only their own scores. */
 export async function loadPublishedCourseScores(admin: AdminClient, email?: string): Promise<Map<string, PublishedCourseScores>> {
   const { data, error } = await admin.storage.from(SCORE_BUCKET).download(SCORE_PATH, { cacheNonce: String(Date.now()) });
-  if (error && "statusCode" in error && Number(error.statusCode) === 404) return new Map();
+  if (error && "statusCode" in error && [400, 404].includes(Number(error.statusCode))) return new Map();
   if (error || !data) throw new Error("Published course scores could not be read.");
 
   const parsed = await data.text().then((text) => scores.safeParse(JSON.parse(text))).catch(() => null);

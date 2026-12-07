@@ -18,7 +18,7 @@ export default async function SlidesPage({ searchParams }: { searchParams: Promi
     <main className="deck-main">
       <p className="materials-kicker">HINF 6105 · December 7</p>
       <h1>Final class slides</h1>
-      <div className="deck-links"><a href="/slides/files/student.pdf">Open the slide PDF</a><Link href="/slides?slide=11">Jump to the lab walkthrough</Link></div>
+      <div className="deck-links"><a href="/slides/files/student.pdf">Open the slide PDF</a><Link href="/slides?slide=3">Jump to the lab walkthrough</Link><Link href="/slides?slide=16">Jump to project presentations</Link><Link href="/slides/careers">Informatics career guide</Link></div>
       <SlideReader />
       {staff && <section className="faculty-resources" aria-label="Instructor resources">
         {preview ? <Link href="/slides">Return to instructor view</Link> : <>
@@ -26,7 +26,8 @@ export default async function SlidesPage({ searchParams }: { searchParams: Promi
             <a href="https://slides.fordms.com/present/12">Open presenter controls</a>
             <a href="/slides/files/notes.pdf">Speaker notes</a>
             <a href="/slides/files/instructor.pptx">Download PowerPoint</a>
-            <Link href="/peer-feedback/participation">Question and answer checklist</Link>
+            <Link href="/peer-feedback/participation">Live Q&amp;A checklist</Link>
+            <a href="/slides/files/checklist.pdf">Printable Q&amp;A checklist</a>
             <Link href="/slides?view=student">Preview student view</Link>
           </div></>}
       </section>}

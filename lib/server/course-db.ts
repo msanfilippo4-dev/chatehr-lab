@@ -66,7 +66,9 @@ export async function ensureCourseUser(email: string, name?: string | null, imag
     .maybeSingle();
   if (readError) throw readError;
   const role = resolveRole(existing?.role as CourseRole | undefined, normalized);
-  const status: EnrollmentStatus = options.enrollmentStatus ?? ((existing?.enrollment_status as EnrollmentStatus | undefined) ?? (isTestEmail(normalized) ? "test" : "active"));
+  const existingStatus = existing?.enrollment_status as EnrollmentStatus | undefined;
+  const status: EnrollmentStatus = options.enrollmentStatus
+    ?? (existingStatus === "invited" ? "active" : (existingStatus ?? (isTestEmail(normalized) ? "test" : "active")));
   const displayName = name || existing?.name || normalized.split("@")[0];
   const nameParts = !existing?.last_name && displayName.includes(" ") ? displayName.trim().split(/\s+/) : null;
   const { error } = await admin.from("ehr_course_users").upsert({

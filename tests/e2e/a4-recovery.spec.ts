@@ -37,7 +37,7 @@ test("recovers both owned browser copies without changing storage or loading the
       });
     } finally { db.close(); }
   };
-  const original = await page.evaluate(readOrSeed, { email: owner, operation: "seed" });
+  const original = await page.evaluate(readOrSeed, { email: owner, operation: "seed" as const });
   const fallback = await page.evaluate(email => {
     const raw = JSON.stringify({ workspace: { meta: { owner: email }, assignmentDrafts: { "FORDMS-A4": "Fallback draft" } } });
     localStorage.setItem("fordms-browser-copy:" + email, raw);
@@ -54,10 +54,10 @@ test("recovers both owned browser copies without changing storage or loading the
   expect(report).toContain("Earlier draft with the original analysis");
   expect(report).toContain("Learner safeguards");
   expect(report).not.toContain("Unrelated assignment");
-  expect(await page.evaluate(readOrSeed, { email: owner, operation: "read" })).toEqual(original);
+  expect(await page.evaluate(readOrSeed, { email: owner, operation: "read" as const })).toEqual(original);
   expect(await page.evaluate(email => localStorage.getItem("fordms-browser-copy:" + email), owner)).toBe(fallback);
 
-  await page.evaluate(readOrSeed, { email: owner, operation: "other" });
+  await page.evaluate(readOrSeed, { email: owner, operation: "other" as const });
   await page.reload();
   await expect(page.getByRole("heading", { name: "Account copy" })).toBeVisible();
   await expect(earlier).toHaveCount(0);

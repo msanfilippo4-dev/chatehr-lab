@@ -8,6 +8,13 @@ import "../ehrgo/materials.css";
 import "./grades.css";
 
 export const metadata: Metadata = { title: "Grades to date | FordMS" };
+export const dynamic = "force-dynamic";
+
+function formatBreakoutWeeks(weeks: number[] | null) {
+  if (weeks == null) return "Pending";
+  if (!weeks.length) return "0";
+  return `${weeks.length} (${weeks.map((week) => `W${week}`).join(", ")})`;
+}
 
 export default async function GradesPage() {
   const user = await requireCourseUser().catch((error: unknown) => {
@@ -29,18 +36,21 @@ export default async function GradesPage() {
           <Link href={staff ? "/?view=gradebook" : "/?view=assignments"}>{staff ? "Instructor Gradebook" : "Assignments"}</Link>
           <Link href="/quizzes">Quizzes</Link>
           <Link href="/ehrgo">EHR Go materials</Link>
+          <Link href="/grades" aria-current="page">Grades</Link>
           <Link href="/peer-feedback">Project peer feedback</Link>
           <Link href="/spring-poll">Spring in-person poll</Link>
         </nav>
       </header>
-      <main id="main" className="materials-main">
+      <main id="main" tabIndex={-1} className="materials-main">
         <div className="materials-heading">
+          <p className="materials-kicker">Course standing</p>
           <h1>{staff ? "Class grades to date" : "My grades to date"}</h1>
           <p>See your posted scores and outstanding work below. The provisional average uses the scores available here. Scored course weight shows how much of the syllabus is included.</p>
           <p>Blackboard remains the gradebook of record.</p>
         </div>
         {staff ? <Roster records={records} /> : records[0] && <Breakdown record={records[0]} />}
       </main>
+      <footer><span>Fordham HINF 6105 · Grades to date</span><span>Blackboard remains the gradebook of record</span></footer>
     </div>
   );
 }
@@ -56,14 +66,17 @@ function Roster({ records }: { records: CourseGradeRecord[] }) {
           <th scope="col">Whole-percent preview</th><th scope="col">Quizzes</th><th scope="col">FordMS submissions</th>
           <th scope="col">EHR Go receipts</th><th scope="col">Live responses</th><th scope="col">Breakout weeks credited</th>
         </tr></thead>
-        <tbody>{records.map((record, index) => <tr key={record.email}>
-          <th scope="row"><a href={`#student-${index + 1}`}>{record.name || record.email}</a></th>
-          <td><strong>{average(record.total)}</strong></td><td>{percentage(record.total.scoredWeight)}</td>
-          <td>{percentage(record.total.rounded)}</td><td>{percentage(record.quiz.score)}</td>
-          <td>{record.fordms.filter((item) => item.score != null || ["Revision requested", "Submitted · awaiting score"].includes(item.status)).length}/{record.fordms.length} received</td>
-          <td>{record.applied.some((item) => item.status === "Receipts unavailable") ? "Unavailable" : `${record.applied.filter((item) => item.status.startsWith("Answer sheet received")).length}/${record.applied.length}`}</td>
-          <td>{record.participation.responses ?? "Unavailable"}</td><td>{record.breakoutWeeks?.length ?? "Pending"}</td>
-        </tr>)}</tbody>
+        <tbody>{records.map((record, index) => {
+          const uploadableEhrGo = record.applied.filter((item) => item.status !== "Score not recorded in FordMS");
+          return <tr key={record.email}>
+            <th scope="row"><a href={`#student-${index + 1}`}>{record.name || record.email}</a></th>
+            <td><strong>{average(record.total)}</strong></td><td>{percentage(record.total.scoredWeight)}</td>
+            <td>{percentage(record.total.rounded)}</td><td>{percentage(record.quiz.score)}</td>
+            <td>{record.fordms.filter((item) => item.score != null || ["Revision requested", "Submitted · awaiting score"].includes(item.status)).length}/{record.fordms.length} received</td>
+            <td>{uploadableEhrGo.some((item) => item.status === "Receipts unavailable") ? "Unavailable" : `${uploadableEhrGo.filter((item) => item.status.startsWith("Answer sheet received")).length}/${uploadableEhrGo.length}`}</td>
+            <td>{record.participation.responses ?? "Unavailable"}</td><td>{formatBreakoutWeeks(record.breakoutWeeks)}</td>
+          </tr>;
+        })}</tbody>
       </table>
     </div>
     <p className="grades-hint">Whole-percent previews show ordinary rounding for review. Letter grades use the unrounded average and the syllabus scale.</p>
@@ -105,10 +118,10 @@ function Breakdown({ record }: { record: CourseGradeRecord }) {
       <p className="grades-hint">The highest finalized attempt per week counts. Past quiz windows without a finalized attempt count as zero. The lowest included week is dropped.</p>
     </details>}
     <section className="grades-evidence" aria-label="Participation records">
-      <h3>Participation recorded in course slides</h3>
+      <h2>Participation recorded in course slides</h2>
       <dl>
         <div><dt>Live poll and text responses</dt><dd>{record.participation.responses ?? "Unavailable"}</dd></div>
-        <div><dt>Breakout weeks credited</dt><dd>{record.breakoutWeeks?.length ?? "Pending"}</dd></div>
+        <div><dt>Breakout weeks credited</dt><dd>{formatBreakoutWeeks(record.breakoutWeeks)}</dd></div>
       </dl>
       <p className="grades-hint">Group contributions, peer feedback and activities completed outside the course slides may be reviewed separately.</p>
     </section>

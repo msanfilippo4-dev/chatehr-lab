@@ -8,6 +8,7 @@ import type { AdminClient } from "./course-db";
 import { ApiError } from "./errors";
 import {
   COURSE_WEEKS,
+  QUIZ_POLICY,
   acceptsSubmit,
   attemptItems,
   autoSubmitPatch,
@@ -135,15 +136,22 @@ function normalizeAttempt(raw: RawAttempt): AttemptRow & { email: string } {
 export type StoredAttempt = ReturnType<typeof normalizeAttempt>;
 
 export async function loadAttemptRows(admin: AdminClient, schema: QuizSchema, filter: { email?: string; week?: number } = {}): Promise<StoredAttempt[]> {
-  let query = admin.from("ehr_quiz_attempts").select(schema.windows ? ATTEMPT_COLUMNS_V2 : ATTEMPT_COLUMNS_V1);
-  if (filter.email) query = query.eq("email", filter.email);
-  if (filter.week) query = query.eq("week", filter.week);
-  const { data, error } = await query.order("week").order("attempt");
-  if (error) {
-    if (isMissingTable(error)) throw new ApiError(503, "Quizzes are not enabled yet: the quiz table has not been created.", "NOT_MIGRATED");
-    throw error;
+  const PAGE = 1000;
+  const rows: RawAttempt[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let query = admin.from("ehr_quiz_attempts").select(schema.windows ? ATTEMPT_COLUMNS_V2 : ATTEMPT_COLUMNS_V1);
+    if (filter.email) query = query.eq("email", filter.email);
+    if (filter.week) query = query.eq("week", filter.week);
+    const { data, error } = await query.order("week").order("attempt").order("id").range(from, from + PAGE - 1);
+    if (error) {
+      if (isMissingTable(error)) throw new ApiError(503, "Quizzes are not enabled yet: the quiz table has not been created.", "NOT_MIGRATED");
+      throw error;
+    }
+    const batch = (data ?? []) as unknown as RawAttempt[];
+    rows.push(...batch);
+    if (batch.length < PAGE) break;
   }
-  return ((data ?? []) as unknown as RawAttempt[]).map(normalizeAttempt);
+  return rows.map(normalizeAttempt);
 }
 
 export async function loadSettings(admin: AdminClient, schema: QuizSchema): Promise<Map<number, QuizSettingsRow>> {
@@ -287,7 +295,7 @@ export function studentList(context: StudentContext) {
   return {
     weeks,
     category,
-    rules: { gradedAttempts: 2, highestKept: true, lowestDropped: true },
+    rules: { gradedAttempts: QUIZ_POLICY.gradedAttempts, highestKept: true, lowestDropped: true },
     windowsEnabled: context.schema.windows,
     serverNow: new Date(context.now).toISOString(),
   };
@@ -325,7 +333,8 @@ function attemptPayload(week: QuizWeek, row: AttemptRow, unlocked: boolean) {
 function startMinutes(quiz: StudentQuiz, now: number) {
   const expires = computeExpiresAt(quiz, now);
   if (!expires) return null;
-  return Math.max(0, Math.floor((Date.parse(expires) - now) / 60_000));
+  const remainingMs = Date.parse(expires) - now;
+  return remainingMs <= 0 ? 0 : Math.ceil(remainingMs / 60_000);
 }
 
 export function studentDetail(context: StudentContext, weekNumber: number) {
@@ -554,7 +563,9 @@ export async function loadQuizStudents(admin: AdminClient, includeTest: boolean)
     .eq("role", "student")
     .order("last_name", { nullsFirst: false });
   if (error) throw error;
-  return ((data ?? []) as (CourseStudent & { role: string })[]).filter((user) => includeTest || user.enrollment_status !== "test");
+  return ((data ?? []) as (CourseStudent & { role: string })[])
+    .filter((user) => user.enrollment_status !== "dropped")
+    .filter((user) => includeTest || user.enrollment_status !== "test");
 }
 
 export interface ClassContext {

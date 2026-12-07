@@ -17,7 +17,7 @@
 .ib-patient-message p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.55; }
 .ib-ai-card { margin: 0; }
 .ib-ai-card h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
-.ib-ai-card h3::before { content: "✦"; font-size: 15px; }
+.ib-ai-card h3::before { content: "✦" / ""; font-size: 15px; }
 .ib-ai-meta { margin: 0 0 8px; font-size: 12px; color: #8a4a5e; }
 .ib-ai-text { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink); }
 .ib-result { display: grid; grid-template-columns: auto auto 1fr; gap: 4px 12px; align-items: center; margin: 0; }

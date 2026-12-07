@@ -2,12 +2,12 @@
 .gradebook-shell { display: grid; gap: 16px; }
 .gradebook-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .gradebook-toolbar .field { min-width: 160px; }
-.roster-table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 13px; }
-.roster-table thead, .roster-table tbody { display: table; width: 100%; table-layout: auto; }
+.roster-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .roster-table th, .roster-table td { padding: 8px 8px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; white-space: nowrap; }
 .roster-table td:first-child, .roster-table th:first-child { padding-left: 20px; white-space: normal; min-width: 200px; }
+.roster-table tbody tr { cursor: pointer; }
 .roster-table tbody tr:hover { background: var(--bg); }
-.roster-table tr.selected { background: var(--teal2); }
+.roster-table tr.selected { background: var(--fordham-blush); }
 .roster-table .cell-status { display: inline-flex; flex-direction: column; gap: 2px; }
 .roster-table .cell-status small { color: var(--muted); }
 .status-pill { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
@@ -35,10 +35,12 @@
 .evidence-bundle article { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 13px; }
 .evidence-bundle article header { display: flex; justify-content: space-between; gap: 8px; }
 .roster-edit { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 12px; }
-@media (max-width: 900px) { .roster-table { display: block; overflow-x: auto; } }
+.roster-details { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); padding: 8px 12px; }
+.roster-details > summary { cursor: pointer; font-weight: 600; color: var(--navy); padding: 2px 0; }
+.roster-details[open] > summary { margin-bottom: 10px; }
 
 /* Quiz administration */
-.status-pill.quiz-dropped { text-decoration: line-through; opacity: 0.75; }
+.status-pill.quiz-dropped { text-decoration: line-through; background: var(--bg); color: var(--muted); }
 .quiz-settings-form, .quiz-extension-form { margin-top: 14px; display: grid; gap: 10px; }
 .quiz-settings-form h3 { font-size: 15px; }
 .quiz-items td.quiz-key { font-weight: 800; color: var(--green); background: var(--greenbg); }

@@ -19,6 +19,10 @@ export async function POST(request: Request) {
     if (body.scope === "assignment" && !body.assignmentId) throw new ApiError(400, "Choose the assignment to reset.", "VALIDATION");
     const admin = createCourseAdminClient();
     const effective = await loadEffectiveAssignments(admin);
+    const assignment = body.scope === "assignment"
+      ? effective.assignments.find((item) => item.id === body.assignmentId)
+      : null;
+    if (body.scope === "assignment" && !assignment) throw new ApiError(400, "Unknown assignment.", "VALIDATION");
     const { data: row, error } = await admin.from("ehr_user_workspaces").select("workspace").eq("email", email).maybeSingle();
     if (error) throw error;
     if (!row?.workspace) throw new ApiError(404, "That student has no cloud workspace yet.", "NOT_FOUND");
@@ -30,10 +34,8 @@ export async function POST(request: Request) {
       next = fullReset(current, `Instructor (${instructor.email})`, now);
       await recordResetMarker(admin, email, "*", now);
     } else {
-      const assignment = effective.assignments.find((item) => item.id === body.assignmentId);
-      if (!assignment) throw new ApiError(400, "Unknown assignment.", "VALIDATION");
-      next = scopedReset(current, assignment, `Instructor (${instructor.email})`, now);
-      await recordResetMarker(admin, email, assignment.id, now);
+      next = scopedReset(current, assignment!, `Instructor (${instructor.email})`, now);
+      await recordResetMarker(admin, email, assignment!.id, now);
     }
     const write = await admin.from("ehr_user_workspaces").update({ workspace: next, schema_version: 4, updated_at: now }).eq("email", email);
     if (write.error) throw write.error;

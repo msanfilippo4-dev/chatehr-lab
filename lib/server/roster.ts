@@ -38,7 +38,9 @@ export async function loadRoster(admin: AdminClient, assignments: CourseAssignme
       cells: assignments.map((assignment) => {
         const p = (progress.data ?? []).find((row) => row.email === user.email && row.assignment_id === assignment.id);
         const s = (submissions.data ?? []).find((row) => row.email === user.email && row.assignment_id === assignment.id);
-        const status: RosterStatus = s ? (s.status === "graded" ? "graded" : s.status === "revision_requested" ? "revision_requested" : "submitted") : ((p?.status as RosterStatus | undefined) ?? "not_started");
+        const status: RosterStatus = s
+          ? (s.status === "graded" ? "graded" : (s.status === "revision_requested" || s.status === "returned") ? "revision_requested" : "submitted")
+          : ((p?.status as RosterStatus | undefined) ?? "not_started");
         return {
           assignment_id: assignment.id,
           status,

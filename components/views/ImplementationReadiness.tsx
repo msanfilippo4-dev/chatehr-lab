@@ -61,7 +61,7 @@ function ReadinessCard({ dispatch, readOnly, item }: ViewProps & { item: Impleme
         <span>{item.domain}</span>
         <Status tone={statusTone(item.status)}>{item.status}</Status>
       </header>
-      <h3>{item.requirement}</h3>
+      <h2>{item.requirement}</h2>
       <dl>
         <div><dt>Owner</dt><dd>{item.owner}</dd></div>
         <div><dt>Evidence</dt><dd>{item.evidence}</dd></div>
@@ -85,11 +85,17 @@ function ReadinessCard({ dispatch, readOnly, item }: ViewProps & { item: Impleme
   );
 }
 
+const EMPTY_SAFEGUARDS: Record<SafeguardKey, string> = { owner: "", condition: "", outcome: "", balancing: "", monitoring: "", rollback: "" };
+
 function RecommendationPanel({ state, dispatch, readOnly, openHighRisk }: ViewProps & { openHighRisk: number }) {
-  const [recommendation, setRecommendation] = useState("Conditional go");
-  const [fields, setFields] = useState<Record<SafeguardKey, string>>({ owner: "", condition: "", outcome: "", balancing: "", monitoring: "", rollback: "" });
+  const recommendation = state.goLiveDraft?.recommendation ?? "Conditional go";
+  const fields: Record<SafeguardKey, string> = { ...EMPTY_SAFEGUARDS, ...(state.goLiveDraft?.fields ?? {}) };
   const [message, setMessage] = useState("");
   const recommendations = state.audit.filter((event) => event.action === "Record go-live recommendation");
+
+  function updateDraft(nextRecommendation: string, nextFields: Record<SafeguardKey, string>) {
+    dispatch({ type: "draftGoLive", draft: { recommendation: nextRecommendation, fields: nextFields } });
+  }
 
   function record() {
     const missing = Object.entries(fields).filter(([, value]) => value.trim().length < 8).map(([key]) => key);
@@ -110,7 +116,7 @@ function RecommendationPanel({ state, dispatch, readOnly, openHighRisk }: ViewPr
     <Panel title="Release recommendation" subtitle="Record accountable conditions before go-live">
       <div className="decision-box">
         <Field label="Decision">
-          <select value={recommendation} onChange={(event) => setRecommendation(event.target.value)} disabled={readOnly}>
+          <select value={recommendation} onChange={(event) => updateDraft(event.target.value, fields)} disabled={readOnly}>
             <option>No go</option>
             <option>Conditional go</option>
             <option>Go</option>
@@ -121,14 +127,15 @@ function RecommendationPanel({ state, dispatch, readOnly, openHighRisk }: ViewPr
             <Field key={item.key} label={item.label}>
               <input
                 value={fields[item.key]}
-                onChange={(event) => setFields({ ...fields, [item.key]: event.target.value })}
+                onChange={(event) => updateDraft(recommendation, { ...fields, [item.key]: event.target.value })}
                 placeholder={item.placeholder}
                 disabled={readOnly}
               />
             </Field>
           ))}
         </div>
-        <div><button className="primary" onClick={record} disabled={readOnly}>Record recommendation</button></div>
+        <p className="help">Safeguard entries auto-save as you type. Choose Record recommendation when ready.</p>
+        <div><button type="button" className="primary" onClick={record} disabled={readOnly}>Record recommendation</button></div>
         {message && <p className={`form-message ${message.startsWith("Go-live") ? "success" : "error"}`} role="status">{message}</p>}
         {recommendations.length > 0 && (
           <div className="run-list">

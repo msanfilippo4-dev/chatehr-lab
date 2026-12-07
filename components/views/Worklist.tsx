@@ -4,7 +4,7 @@ import { KpiRow, PageHeader, Panel, SimulationBadge, Status } from "@/components
 import { NavLink } from "@/components/ui/NavLink";
 import type { CourseData } from "@/hooks/useCourseData";
 import { slotState } from "@/lib/clinical/mar";
-import { computeProgress, toProgressEvent } from "@/lib/progress";
+import { computeProgress, mergeSavedProgress, toProgressEvent } from "@/lib/progress";
 import { isAbnormal, resultValue } from "@/lib/patient";
 import { SIMULATION_DATE } from "@/lib/seed";
 import type { EHRState, Patient } from "@/lib/types";
@@ -58,7 +58,16 @@ function WelcomeCard({ state, courseData, navigate }: ViewProps & { courseData?:
     const submitted = courseData?.submissions.some((row) => row.assignment_id === assignment.id);
     return !submitted && assignment.releaseState === "released";
   });
-  const progress = next ? computeProgress(next, events) : null;
+  const cutoff = next
+    ? [courseData?.resetMarkers?.[next.id], courseData?.resetMarkers?.["*"]].filter(Boolean).sort().at(-1) ?? null
+    : null;
+  const progress = next
+    ? mergeSavedProgress(
+      computeProgress(next, events, { resetCutoff: cutoff }),
+      courseData?.progress.find((row) => row.assignment_id === next.id),
+      cutoff,
+    )
+    : null;
   return (
     <section className="welcome-card" aria-label="Your role">
       <div>

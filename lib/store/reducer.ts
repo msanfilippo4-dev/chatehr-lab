@@ -60,12 +60,26 @@ export type WorkspaceAction =
   | { type: "draftTicket"; ticketId: string; draft: Partial<TicketDraft> }
   | { type: "saveTicketInvestigation"; ticketId: string; evidenceIds: string[]; note: string }
   | { type: "draftAssignment"; assignmentId: string; text: string }
+  | { type: "draftAIReview"; draft: EHRState["aiReviewDraft"] }
+  | { type: "draftGoLive"; draft: EHRState["goLiveDraft"] }
+  | { type: "draftEncounterNote"; patientId: string; draft: NonNullable<EHRState["noteDrafts"]>[string] | undefined }
+  | { type: "draftInBasket"; itemId: string; draft: NonNullable<EHRState["inBasketDrafts"]>[string] | undefined }
   | { type: "triageTicket"; ticketId: string; category: TicketCategory; priority: TicketPriority; owner: string }
   | { type: "recordTicketEvidence"; ticketId: string; evidenceId: string; note: string }
   | { type: "resolveTicket"; ticketId: string; resolution: Omit<NonNullable<Ticket["resolution"]>, "at"> };
 
 function withAudit(state: EHRState, meta: ActionMeta, action: ActionId, detail: string, patientId?: string, context?: string): EHRState {
-  const event: AuditEvent = { id: meta.makeId("AUD"), timestamp: meta.at, actor: `${meta.role} learner`, action, patientId, detail, context, provenance: "earned", actorRole: meta.role };
+  const event: AuditEvent = {
+    id: meta.makeId("AUD").slice(0, 64),
+    timestamp: meta.at,
+    actor: `${meta.role} learner`.slice(0, 80),
+    action: String(action).slice(0, 80),
+    patientId: patientId ? patientId.slice(0, 40) : undefined,
+    detail,
+    context: context ? context.slice(0, 200) : undefined,
+    provenance: "earned",
+    actorRole: meta.role,
+  };
   return { ...state, audit: [event, ...state.audit].slice(0, AUDIT_LIMIT) };
 }
 
@@ -166,7 +180,14 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
     case "useCode":
       return withAudit(state, meta, ACTION.USE_CODE_EXAMPLE, `${action.entry.system} ${action.entry.code}: ${action.entry.display} (${action.entry.version})`, action.patientId, `${action.entry.system}:${action.entry.code}`);
     case "saveNote": {
-      const next = updatePatient(state, action.patientId, (patient) => ({ ...patient, notes: [...patient.notes, action.note] }));
+      const existingDraft = state.noteDrafts?.[action.patientId];
+      const nextDrafts = { ...(state.noteDrafts ?? {}) };
+      if (action.note.kind === "Amendment") {
+        if (existingDraft) nextDrafts[action.patientId] = { ...existingDraft, reason: "" };
+      } else {
+        delete nextDrafts[action.patientId];
+      }
+      const next = updatePatient({ ...state, noteDrafts: nextDrafts }, action.patientId, (patient) => ({ ...patient, notes: [...patient.notes, action.note] }));
       const auditAction = action.note.kind === "Amendment" ? ACTION.AMEND_SIGNED_NOTE : action.note.kind === "Signed" ? ACTION.SIGNED_SOAP_NOTE : ACTION.DRAFT_SOAP_NOTE;
       return withAudit(next, meta, auditAction, `${action.note.id}${action.note.copiedForwardFrom ? " · copied forward from " + action.note.copiedForwardFrom : ""}`, action.patientId, action.note.id);
     }
@@ -232,7 +253,7 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
     case "validateQuery":
       return withAudit(state, meta, ACTION.VALIDATE_POPULATION_QUERY, `${action.name}: ${action.rowCount} patient(s). ${action.note}`, undefined, action.name);
     case "recordAIReview": {
-      const next = { ...state, aiReviews: [action.record, ...state.aiReviews] };
+      const next = { ...state, aiReviews: [action.record, ...state.aiReviews], aiReviewDraft: undefined };
       return withAudit(next, meta, ACTION.AI_DRAFT_REVIEW, aiReviewDetail(action.record), action.record.patientId, action.record.patientId);
     }
     case "updateReadiness": {
@@ -241,8 +262,10 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
       const next = { ...state, implementation: state.implementation.map((item) => (item.id === action.checkpointId ? { ...item, status: action.status, updatedAt: meta.at } : item)) };
       return withAudit(next, meta, ACTION.UPDATE_IMPLEMENTATION_READINESS, `${checkpoint.domain}: ${action.status}; evidence: ${checkpoint.evidence}`, undefined, checkpoint.id);
     }
-    case "recordGoLive":
-      return withAudit(state, meta, ACTION.RECORD_GO_LIVE_RECOMMENDATION, `${action.recommendation}. ${action.note}`, undefined, "go-live");
+    case "recordGoLive": {
+      const next = { ...state, goLiveDraft: undefined };
+      return withAudit(next, meta, ACTION.RECORD_GO_LIVE_RECOMMENDATION, `${action.recommendation}. ${action.note}`, undefined, "go-live");
+    }
     case "reviewAudit":
       return withAudit(state, meta, ACTION.REVIEW_AUDIT_LOG, `Reviewed access history for ${patientName(state, action.patientId)}`, action.patientId, action.patientId);
     case "noteExport": {
@@ -277,8 +300,11 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
     case "completeInBasket": {
       const item = state.inBasket.find((row) => row.id === action.itemId);
       if (!item || item.status === "Done") return state;
+      const nextInBasketDrafts = { ...(state.inBasketDrafts ?? {}) };
+      delete nextInBasketDrafts[item.id];
       let next: EHRState = {
         ...state,
+        inBasketDrafts: nextInBasketDrafts,
         inBasket: state.inBasket.map((row) => (row.id === item.id ? { ...row, status: "Done" as const, completedAt: meta.at, outcome: action.outcome, reply: action.reply, taskId: action.task?.id, reviewIssues: action.reviewIssues } : row)),
       };
       if (action.task) next = { ...next, tasks: [...next.tasks, { ...action.task }] };
@@ -327,6 +353,22 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
     }
     case "draftAssignment":
       return { ...state, assignmentDrafts: { ...state.assignmentDrafts, [action.assignmentId]: action.text } };
+    case "draftAIReview":
+      return { ...state, aiReviewDraft: action.draft };
+    case "draftGoLive":
+      return { ...state, goLiveDraft: action.draft };
+    case "draftEncounterNote": {
+      const nextDrafts = { ...(state.noteDrafts ?? {}) };
+      if (action.draft) nextDrafts[action.patientId] = action.draft;
+      else delete nextDrafts[action.patientId];
+      return { ...state, noteDrafts: nextDrafts };
+    }
+    case "draftInBasket": {
+      const nextDrafts = { ...(state.inBasketDrafts ?? {}) };
+      if (action.draft) nextDrafts[action.itemId] = action.draft;
+      else delete nextDrafts[action.itemId];
+      return { ...state, inBasketDrafts: nextDrafts };
+    }
     case "draftTicket":
       return updateTicket(state, action.ticketId, (ticket) => ({ ...ticket, draft: { ...ticket.draft, ...action.draft } }));
     case "saveTicketInvestigation": {

@@ -23,7 +23,11 @@ export async function GET(request: Request) {
     if (!assignments.length) throw new ApiError(400, "Unknown assignment.", "VALIDATION");
     const roster = await loadRoster(admin, assignments, { includeTest });
     const rows: GradeExportRow[] = roster
-      .filter((student) => student.enrollment_status === "active" || (includeTest && student.enrollment_status === "test"))
+      .filter((student) => (
+        student.enrollment_status === "active"
+        || student.enrollment_status === "invited"
+        || (includeTest && student.enrollment_status === "test")
+      ))
       .map((student) => {
         const names = splitName(student.name, student.email);
         return {

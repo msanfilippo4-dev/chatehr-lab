@@ -5,6 +5,10 @@
  * `legacy` (optional) is the week-1 legacy bank that live attempts were scored
  * against; a legacy week must match it item-for-item so existing attempt rows,
  * which store answers index-aligned to that order, stay correct.
+ *
+ * @param {any} bank
+ * @param {{ legacy?: any; graded?: number[] }} [options]
+ * @returns {string[]}
  */
 export function validateQuizBank(bank, { legacy = null, graded = [1, 2, 3, 4, 6, 7, 9] } = {}) {
   const errors = [];

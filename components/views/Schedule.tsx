@@ -57,7 +57,7 @@ export function Schedule(props: ViewProps) {
       setMessage({ text: `Availability: ${availability}`, tone: "error" });
       return;
     }
-    const dailyLoad = state.appointments.filter((a) => a.provider === provider.name && a.date === form.date && a.status !== "Canceled").length;
+    const dailyLoad = state.appointments.filter((a) => a.id !== rescheduleId && a.provider === provider.name && a.date === form.date && a.status !== "Canceled").length;
     if (dailyLoad >= config.appointmentRules.maxDailyPerProvider) {
       setMessage({ text: `${provider.name} has reached the daily template limit of ${config.appointmentRules.maxDailyPerProvider} visits.`, tone: "error" });
       return;
@@ -89,8 +89,8 @@ export function Schedule(props: ViewProps) {
       patientId: appointment.patientId,
       date: appointment.date,
       time: appointment.time,
-      providerId: appointment.providerId ?? providers.find((p) => p.name === appointment.provider)?.id ?? providers[0].id,
-      visitTypeId: appointment.visitTypeId ?? visitTypes.find((v) => v.label === appointment.visitType)?.id ?? visitTypes[0].id,
+      providerId: appointment.providerId ?? providers.find((p) => p.name === appointment.provider)?.id ?? providers[0]?.id ?? "",
+      visitTypeId: appointment.visitTypeId ?? visitTypes.find((v) => v.label === appointment.visitType)?.id ?? visitTypes[0]?.id ?? "",
     });
     setRescheduleId(appointment.id);
     setMessage({ text: "Choose a new date, time, provider, or visit type, then save the reschedule.", tone: "info" });

@@ -15,7 +15,7 @@ const LIFETIME_MS = 2 * 60 * 60 * 1000;
 export const EhrgoSubmissionSchema = z.object({
   activityId: z.string().refine((id) => EHRGO_ACTIVITIES.some((activity) => activity.id === id && activity.category === "assigned"), "Choose an assigned EHR Go activity."),
   name: z.string().trim().min(1).max(180).refine((name) => !/[\/\\\x00-\x1f\x7f]/.test(name), "Use a filename without path separators or control characters.")
-    .refine((name) => Object.hasOwn(EHRGO_FILE_TYPES, name.split(".").pop()?.toLowerCase() ?? ""), "Choose a PDF, Office document, CSV, text file, ZIP, or image."),
+    .refine((name) => name.includes(".") && Object.hasOwn(EHRGO_FILE_TYPES, name.split(".").pop()?.toLowerCase() ?? ""), "Choose a PDF, Office document, CSV, text file, ZIP, or image."),
   bytes: z.number().int().positive().max(EHRGO_MAX_UPLOAD_BYTES, "Files must be 50 MB or smaller."),
 }).strict();
 
@@ -73,10 +73,18 @@ export async function listEhrgoSubmissions(user: CourseUserContext, admin = crea
     const prefix = `${root}/${owner}`;
     const ids = (await listFolder(admin, prefix)).filter((file) => file.name.endsWith(".json") && UUID.test(file.name.slice(0, -5))).map((file) => file.name.slice(0, -5));
     for (let start = 0; start < ids.length; start += 10) {
-      const batch = await Promise.all(ids.slice(start, start + 10).map((id) => readRecord(admin, `${prefix}/${id}.json`, id)));
+      const batch = await Promise.all(ids.slice(start, start + 10).map((id) =>
+        readRecord(admin, `${prefix}/${id}.json`, id).catch((error: unknown) => {
+          console.error("[fordms] skipping unreadable EHR Go submission record", id, error instanceof Error ? error.message : error);
+          return null;
+        }),
+      ));
       for (const record of batch) {
         if (!record?.submittedAt) continue;
-        if (ownerFolder(record.email) !== owner || (!faculty(user) && record.email !== user.email)) throw unavailable();
+        if (ownerFolder(record.email) !== owner || (!faculty(user) && record.email !== user.email)) {
+          console.error("[fordms] skipping mismatched EHR Go submission record", record.id);
+          continue;
+        }
         records.push(record);
       }
     }

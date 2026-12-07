@@ -1,10 +1,12 @@
 .materials-shell { min-height: 100vh; display: flex; flex-direction: column; }
-.materials-shell > .skip-link { position: absolute; top: -60px; left: 16px; z-index: 10; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.materials-shell .topbar { background: var(--surface); border-bottom: 1px solid var(--line); color: var(--ink); justify-content: space-between; }
+.materials-shell > .skip-link { position: absolute; top: -60px; left: 16px; z-index: 10; padding: 10px 14px; background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-sm); }
 .materials-shell > .skip-link:focus { top: 8px; }
 .materials-brand { text-decoration: none; color: inherit; }
 .materials-nav { display: flex; flex-wrap: wrap; gap: 20px; }
 .materials-nav a { font-size: 13px; font-weight: 600; text-decoration: none; color: var(--muted); }
-.materials-nav a[aria-current="page"] { color: var(--fordham-maroon); }
+.materials-nav a:hover { color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.materials-nav a[aria-current="page"] { color: var(--fordham-maroon); text-decoration: underline; text-underline-offset: 4px; }
 .materials-main { max-width: 1120px; padding: 36px 24px 60px; }
 .materials-heading { max-width: 760px; margin-bottom: 24px; }
 .materials-kicker { color: var(--fordham-maroon); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
@@ -52,8 +54,8 @@
 .materials-files summary span { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px; color: var(--muted); background: var(--line); margin-left: 5px; }
 .materials-files ul { list-style: none; padding: 0; margin: 0; }
 .materials-files li + li { border-top: 1px solid var(--line); }
-.materials-files li a { display: block; padding: 11px 20px; text-decoration: none; }
-.materials-files li a:hover { background: var(--bluebg); }
+.materials-files li a { display: block; padding: 11px 20px; text-decoration: none; color: var(--navy); }
+.materials-files li a:hover { background: var(--surface-2); color: var(--fordham-maroon); }
 .materials-files li span { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .materials-files li small { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
 @media (max-width: 640px) {
@@ -61,4 +63,7 @@
   .materials-nav { gap: 16px; }
   .materials-main { padding: 26px 16px 40px; }
   .materials-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .materials-nav, .materials-upload { display: none !important; }
 }

@@ -12,7 +12,9 @@ export async function GET() {
     await requireInstructor();
     const admin = createCourseAdminClient();
     const effective = await loadEffectiveAssignments(admin);
-    const roster = (await loadRoster(admin, effective.assignments)).filter((student) => student.enrollment_status === "active");
+    const roster = (await loadRoster(admin, effective.assignments)).filter((student) => (
+      student.enrollment_status === "active" || student.enrollment_status === "invited"
+    ));
     const denominator = roster.length;
     const assignments = effective.assignments.map((assignment) => {
       const cells = roster.map((student) => student.cells.find((cell) => cell.assignment_id === assignment.id)!).filter(Boolean);
@@ -36,7 +38,7 @@ export async function GET() {
     });
     const { data: recent } = await admin.from("ehr_activity_events").select("email,occurred_at").gte("occurred_at", new Date(Date.now() - 7 * 86400000).toISOString()).limit(5000);
     const activeLastWeek = new Set((recent ?? []).map((row) => row.email).filter((email) => roster.some((student) => student.email === email))).size;
-    return ok({ generatedAt: new Date().toISOString(), denominator, activeLastWeek, assignments, note: "Denominator = enrolled students with status active. Test accounts and staff are excluded." });
+    return ok({ generatedAt: new Date().toISOString(), denominator, activeLastWeek, assignments, note: "Denominator = enrolled students (active or invited). Dropped, test accounts, and staff are excluded." });
   } catch (error) {
     return apiError(error);
   }

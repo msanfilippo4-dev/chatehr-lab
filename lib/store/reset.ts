@@ -39,6 +39,7 @@ export function scopedReset(state: EHRState, assignment: CourseAssignment, actor
       tickets: resetTickets(next.tickets, fresh.tickets, code),
     };
   } else if (id === "FORDMS-A2") {
+    const aiIds = new Set(next.inBasket.filter((item) => item.kind === "AI draft reply").map((item) => item.id));
     next = {
       ...next,
       orders: [],
@@ -48,16 +49,22 @@ export function scopedReset(state: EHRState, assignment: CourseAssignment, actor
       marAdministrations: fresh.marAdministrations,
       marScans: [],
       inBasket: resetInBasket(next.inBasket, fresh.inBasket, (item) => item.kind !== "AI draft reply"),
+      noteDrafts: {},
+      inBasketDrafts: Object.fromEntries(Object.entries(next.inBasketDrafts ?? {}).filter(([itemId]) => aiIds.has(itemId))),
       tickets: resetTickets(next.tickets, fresh.tickets, code),
     };
   } else if (id === "FORDMS-A3") {
     next = { ...next, exchanges: fresh.exchanges, queryRuns: [], savedQueries: [], claims: fresh.claims, tickets: resetTickets(next.tickets, fresh.tickets, code) };
   } else if (id === "FORDMS-A4") {
+    const aiIds = new Set(next.inBasket.filter((item) => item.kind === "AI draft reply").map((item) => item.id));
     next = {
       ...next,
       implementation: fresh.implementation,
       aiReviews: [],
+      aiReviewDraft: undefined,
+      goLiveDraft: undefined,
       inBasket: resetInBasket(next.inBasket, fresh.inBasket, (item) => item.kind === "AI draft reply"),
+      inBasketDrafts: Object.fromEntries(Object.entries(next.inBasketDrafts ?? {}).filter(([itemId]) => !aiIds.has(itemId))),
       tickets: resetTickets(next.tickets, fresh.tickets, code),
     };
   }

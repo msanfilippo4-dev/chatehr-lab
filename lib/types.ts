@@ -563,6 +563,33 @@ export interface EHRState {
   claims: Claim[];
   tickets: Ticket[];
   assignmentDrafts?: Record<string, string>;
+  aiReviewDraft?: {
+    classifications: Record<string, SentenceClassification>;
+    disposition: string;
+    note: string;
+  };
+  goLiveDraft?: {
+    recommendation: string;
+    fields: Record<string, string>;
+  };
+  noteDrafts?: Record<string, {
+    subjective: string;
+    objective: string;
+    assessment: string;
+    plan: string;
+    templateId?: string;
+    copiedFrom?: string;
+    verified?: boolean;
+    reason?: string;
+  }>;
+  inBasketDrafts?: Record<string, {
+    outcome: string;
+    reply: string;
+    issues: string[];
+    owner?: string;
+    due?: string;
+    taskText?: string;
+  }>;
 }
 
 /** Maximum number of audit events retained in a workspace. */

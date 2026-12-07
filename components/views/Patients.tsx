@@ -77,7 +77,7 @@ export function Patients(props: ViewProps) {
           />
         )}
         {tab === "Coding" && (
-          <CodeSearch patientId={patient.id} audit={state.audit} icd={props.config.icd10Catalog} cpt={props.config.cptCatalog} version={props.config.meta.version} onUse={(entry) => dispatch({ type: "useCode", patientId: patient.id, entry })} />
+          <CodeSearch patientId={patient.id} audit={state.audit} icd={props.config.icd10Catalog} cpt={props.config.cptCatalog} version={props.config.meta.version} readOnly={props.readOnly} onUse={(entry) => dispatch({ type: "useCode", patientId: patient.id, entry })} />
         )}
       </Panel>
     </div>
@@ -108,7 +108,7 @@ function PatientDirectory({ state, dispatch, patient, selectPatient, setView }: 
   );
 }
 
-function DuplicateAlert({ state, dispatch, patient, setView }: ViewProps) {
+function DuplicateAlert({ state, dispatch, patient, setView, readOnly }: ViewProps) {
   const duplicate = patient.duplicateCandidate ? state.patients.find((item) => item.id === patient.duplicateCandidate) : null;
   if (!duplicate) return null;
   const escalated = state.audit.some((event) => event.action === "Escalate identity review" && event.patientId === patient.id);
@@ -116,10 +116,10 @@ function DuplicateAlert({ state, dispatch, patient, setView }: ViewProps) {
     <InlineAlert tone="warn" title="Possible duplicate record">
       <p>Compare identifiers with {duplicate.name} ({duplicate.mrn}). Do not merge based on name alone.</p>
       <div className="button-row">
-        <button onClick={() => dispatch({ type: "escalateIdentity", patientId: patient.id, candidateId: duplicate.id })}>
+        <button type="button" disabled={readOnly} onClick={() => dispatch({ type: "escalateIdentity", patientId: patient.id, candidateId: duplicate.id })}>
           {escalated ? "Sent to HIM identity queue ✓ (send again)" : "Send to HIM identity queue"}
         </button>
-        <button onClick={() => setView("MPI")}>Open MPI workbench</button>
+        <button type="button" onClick={() => setView("MPI")}>Open MPI workbench</button>
       </div>
     </InlineAlert>
   );
@@ -228,7 +228,7 @@ function NoteCard({ note }: { note: NoteVersion }) {
   );
 }
 
-export function CodeSearch({ patientId, audit, icd, cpt, version, onUse }: { patientId: string; audit: AuditEvent[]; icd: CodeEntry[]; cpt: CodeEntry[]; version: number; onUse: (entry: CodeEntry) => void }) {
+export function CodeSearch({ patientId, audit, icd, cpt, version, readOnly = false, onUse }: { patientId: string; audit: AuditEvent[]; icd: CodeEntry[]; cpt: CodeEntry[]; version: number; readOnly?: boolean; onUse: (entry: CodeEntry) => void }) {
   const [query, setQuery] = useState("");
   const [system, setSystem] = useState<"All" | "ICD-10-CM" | "CPT">("All");
   const rows = [...icd, ...cpt].filter((code) => (system === "All" || code.system === system) && `${code.system} ${code.code} ${code.display} ${code.use}`.toLowerCase().includes(query.toLowerCase()));
@@ -261,7 +261,7 @@ export function CodeSearch({ patientId, audit, icd, cpt, version, onUse }: { pat
               <td>{row.display}</td>
               <td>{row.use}</td>
               <td><small>{row.teachingNote}</small></td>
-              <td><button onClick={() => onUse(row)} aria-label={`Record use of ${row.system} ${row.code} for ${patientId}`}>{recorded.some((event) => event.context === `${row.system}:${row.code}`) ? "Recorded ✓ (record again)" : "Record use"}</button></td>
+              <td><button type="button" disabled={readOnly} onClick={() => onUse(row)} aria-label={`Record use of ${row.system} ${row.code} for ${patientId}`}>{recorded.some((event) => event.context === `${row.system}:${row.code}`) ? "Recorded ✓ (record again)" : "Record use"}</button></td>
             </tr>
           ))}
         </tbody>

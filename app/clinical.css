@@ -37,9 +37,9 @@
 .queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .queue > li { border-bottom: 1px solid var(--line); }
 .queue-item { position: relative; display: grid; gap: 3px; width: 100%; text-align: left; border: 0; border-radius: 0; background: var(--surface); padding: 12px 16px; white-space: normal; font-weight: 400; color: var(--ink); }
-.queue-item:hover { background: #f7f9fc; }
-.queue-item.selected { background: #f1f6fd; }
-.queue-item.selected::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--blue); }
+.queue-item:hover { background: #f3f5f8; }
+.queue-item.selected { background: #f7f4f6; }
+.queue-item.selected::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--fordham-maroon); }
 .queue-item .queue-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .queue-item strong { font-size: 14px; color: var(--ink); }
 .queue-item .queue-meta { font-size: 12px; color: var(--muted); }
@@ -96,7 +96,8 @@
 .grid-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
 .grid-table th, .grid-table td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: center; vertical-align: middle; }
 .grid-table th:first-child, .grid-table td:first-child { text-align: left; position: sticky; left: 0; background: inherit; z-index: 1; min-width: 240px; }
-.grid-table thead th { background: var(--table-head); position: sticky; top: 0; }
+.grid-table thead th { background: var(--table-head); position: sticky; top: 0; z-index: 2; }
+.grid-table thead th:first-child { z-index: 3; }
 .grid-table tbody tr { background: #fff; }
 .grid-table tbody tr.highlight { background: #fff7f6; }
 .grid-table td small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
@@ -104,7 +105,7 @@
 .cell-button { border: 0; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .cell-given { background: var(--greenbg); color: var(--green); }
 .cell-late { background: #e7f3e8; color: var(--green); outline: 1px dashed var(--amber); }
-.cell-due { background: var(--bluebg); color: var(--blue); }
+.cell-due { background: #fff; color: var(--navy); border: 1.5px solid var(--navy); }
 .cell-overdue { background: var(--redbg); color: var(--red); }
 .cell-held { background: var(--amberbg); color: var(--amber); }
 .cell-override { background: #fbe6d8; color: #9a4a12; }
@@ -116,15 +117,15 @@
 .stepper { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; counter-reset: step; }
 .stepper li { list-style: none; display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; color: var(--muted); font-weight: 600; }
 .stepper li::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #dfe4ec; color: var(--body); font-size: 12px; font-weight: 800; flex: 0 0 auto; }
-.stepper li.current { border-color: var(--blue); color: var(--navy); background: #f1f6fd; }
-.stepper li.current::before { background: var(--blue); color: #fff; }
+.stepper li.current { border-color: var(--navy); color: var(--navy); background: #fff; }
+.stepper li.current::before { background: var(--navy); color: #fff; }
 .stepper li.done { color: var(--green); }
 .stepper li.done::before { content: "✓"; background: var(--green); color: #fff; }
 .check-grid { display: grid; gap: 6px; }
-.check-grid label { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 500; font-size: 13.5px; color: var(--ink); cursor: pointer; }
-.check-grid label:hover { border-color: var(--line-strong); background: #fafbfd; }
+.check-grid label { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font-weight: 500; font-size: 13.5px; color: var(--ink); cursor: pointer; }
+.check-grid label:hover { border-color: var(--control-border); background: #f7f8fb; }
 .check-grid input { margin-top: 3px; }
-.check-grid label.checked { border-color: #b8cff0; background: #f3f7fd; }
+.check-grid label.checked { border-color: var(--fordham-maroon); background: #fbf4f6; }
 
 /* Guides (Assignments) */
 .guide-situation { background: #fbfbfc; border: 1px solid var(--line); border-left: 4px solid var(--fordham-maroon); border-radius: var(--radius); padding: 14px 16px; margin: 0 0 16px; }
@@ -142,8 +143,8 @@
 .step-mark.done { background: var(--green); border-color: var(--green); color: #fff; }
 .step-mark.info { border-style: dashed; }
 .step-text { margin: 0; font-size: 14px; color: var(--ink); line-height: 1.5; }
-.step-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--blue); text-decoration: none; padding: 4px 10px; border: 1px solid #c9dbf1; border-radius: 999px; background: #f3f7fd; }
-.step-link:hover { background: var(--bluebg); }
+.step-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--navy); text-decoration: none; padding: 5px 11px; border: 1px solid var(--control-border); border-radius: 999px; background: #fff; }
+.step-link:hover { background: #f0f2f6; border-color: var(--navy); color: var(--ink); }
 .expect { margin: 6px 0 0; font-size: 13px; color: var(--body); background: #f4f8f3; border-left: 3px solid var(--green); padding: 6px 10px; border-radius: 0 6px 6px 0; }
 .expect span { font-weight: 700; color: var(--green); }
 .analyst-tip { margin: 0 16px 14px; padding: 10px 14px; border-radius: 8px; background: #fff8e6; border: 1px solid #f1dca7; }
@@ -168,4 +169,8 @@
   .pane { border-right: 0; }
   .stepper { grid-template-columns: 1fr; }
   .welcome-card { grid-template-columns: 1fr; }
+}
+@media print {
+  .welcome-card { background: #fff; color: #000; border: 1px solid #333; }
+  .welcome-card h2, .welcome-card p { color: #000; }
 }

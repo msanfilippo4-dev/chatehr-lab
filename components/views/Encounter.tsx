@@ -18,32 +18,53 @@ const PLACEHOLDERS: Record<Section, string> = {
   plan: "Orders, treatment, education, and follow-up",
 };
 
-const EMPTY: Draft = { subjective: "", objective: "", assessment: "", plan: "" };
-
 export function Encounter(props: ViewProps) {
-  const { patient, dispatch, config, makeId, readOnly } = props;
-  const [note, setNote] = useState<Draft>(EMPTY);
-  const [templateId, setTemplateId] = useState(config.noteTemplates[0]?.id ?? "");
-  const [copiedFrom, setCopiedFrom] = useState<string | undefined>();
-  const [verified, setVerified] = useState(false);
-  const [reason, setReason] = useState("");
+  const { state, patient, dispatch, config, makeId, readOnly } = props;
+  const savedDraft = state.noteDrafts?.[patient.id];
+  const note: Draft = {
+    subjective: savedDraft?.subjective ?? "",
+    objective: savedDraft?.objective ?? "",
+    assessment: savedDraft?.assessment ?? "",
+    plan: savedDraft?.plan ?? "",
+  };
+  const templateId = savedDraft?.templateId ?? config.noteTemplates[0]?.id ?? "";
+  const copiedFrom = savedDraft?.copiedFrom;
+  const verified = savedDraft?.verified ?? false;
+  const reason = savedDraft?.reason ?? "";
   const [message, setMessage] = useState("");
   const signedNotes = patient.notes.filter((item) => item.kind === "Signed");
   const lastSigned = signedNotes[signedNotes.length - 1];
   const template = config.noteTemplates.find((item) => item.id === templateId);
 
   useEffect(() => {
-    setNote(EMPTY);
-    setCopiedFrom(undefined);
-    setVerified(false);
     setMessage("");
   }, [patient.id]);
 
+  function updateDraft(changes: Partial<NonNullable<ViewProps["state"]["noteDrafts"]>[string]>) {
+    dispatch({
+      type: "draftEncounterNote",
+      patientId: patient.id,
+      draft: {
+        ...note,
+        templateId,
+        copiedFrom,
+        verified,
+        reason,
+        ...changes,
+      },
+    });
+  }
+
   function applyTemplate() {
     if (!template) return;
-    setNote({ subjective: template.subjective, objective: template.objective, assessment: template.assessment, plan: template.plan });
-    setCopiedFrom(undefined);
-    setVerified(false);
+    updateDraft({
+      subjective: template.subjective,
+      objective: template.objective,
+      assessment: template.assessment,
+      plan: template.plan,
+      copiedFrom: undefined,
+      verified: false,
+    });
   }
 
   function copyForward() {
@@ -55,9 +76,14 @@ export function Encounter(props: ViewProps) {
       setMessage("There is no signed note to copy forward.");
       return;
     }
-    setNote({ subjective: `${template.subjective}${lastSigned.subjective}`, objective: template.objective, assessment: lastSigned.assessment, plan: lastSigned.plan });
-    setCopiedFrom(lastSigned.id);
-    setVerified(false);
+    updateDraft({
+      subjective: `${template.subjective}${lastSigned.subjective}`,
+      objective: template.objective,
+      assessment: lastSigned.assessment,
+      plan: lastSigned.plan,
+      copiedFrom: lastSigned.id,
+      verified: false,
+    });
     setMessage("Prior assessment and plan were copied forward. Re-verify every carried statement and confirm before signing.");
   }
 
@@ -89,7 +115,6 @@ export function Encounter(props: ViewProps) {
     if (kind === "Signed") setMessage("Note signed. Signed content cannot be edited; use an amendment for corrections.");
     else if (kind === "Amendment") setMessage("Amendment added. The original signed note remains in history.");
     else setMessage("Draft saved.");
-    if (kind === "Amendment") setReason("");
   }
 
   const success = /^(Note signed|Amendment|Draft)/.test(message);
@@ -101,32 +126,32 @@ export function Encounter(props: ViewProps) {
         <Panel title="SOAP note" subtitle={`${patient.name} · ${SIMULATION_DATE}`}>
           <div className="note-template-bar">
             <Field label="Template">
-              <select value={templateId} onChange={(event) => setTemplateId(event.target.value)}>
+              <select value={templateId} onChange={(event) => updateDraft({ templateId: event.target.value })} disabled={readOnly}>
                 {config.noteTemplates.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </Field>
-            <button onClick={applyTemplate} disabled={readOnly}>Apply template</button>
-            <button onClick={copyForward} disabled={!lastSigned || readOnly}>Copy forward last signed note</button>
+            <button type="button" onClick={applyTemplate} disabled={readOnly}>Apply template</button>
+            <button type="button" onClick={copyForward} disabled={!lastSigned || readOnly}>Copy forward last signed note</button>
           </div>
           {template && <p className="help">{template.guidance}</p>}
           <div className="soap-grid">
             {SECTIONS.map((key) => (
               <label key={key}>
                 <span>{key[0].toUpperCase()} · {key}</span>
-                <textarea rows={5} value={note[key]} onChange={(event) => setNote({ ...note, [key]: event.target.value })} placeholder={PLACEHOLDERS[key]} disabled={readOnly} />
+                <textarea rows={5} value={note[key]} onChange={(event) => updateDraft({ [key]: event.target.value })} placeholder={PLACEHOLDERS[key]} disabled={readOnly} />
               </label>
             ))}
           </div>
           {copiedFrom && (
             <label className="field copy-verify">
               <span>
-                <input type="checkbox" checked={verified} onChange={(event) => setVerified(event.target.checked)} /> I re-verified every statement copied from {copiedFrom} against today&apos;s encounter.
+                <input type="checkbox" checked={verified} onChange={(event) => updateDraft({ verified: event.target.checked })} disabled={readOnly} /> I re-verified every statement copied from {copiedFrom} against today&apos;s encounter.
               </span>
             </label>
           )}
           <div className="form-actions">
-            <button onClick={() => save("Draft")} disabled={readOnly}>Save draft</button>
-            <button className="primary" onClick={() => save("Signed")} disabled={readOnly}>Sign note</button>
+            <button type="button" onClick={() => save("Draft")} disabled={readOnly}>Save draft</button>
+            <button type="button" className="primary" onClick={() => save("Signed")} disabled={readOnly}>Sign note</button>
           </div>
           {message && <p className={`form-message ${success ? "success" : "error"}`} role="status">{message}</p>}
         </Panel>
@@ -134,8 +159,8 @@ export function Encounter(props: ViewProps) {
           <ChartEvidence patient={patient} />
           <Panel title="Amendment" subtitle="Signed content remains in history">
             <div className="form-stack">
-              <textarea rows={3} aria-label="Reason for amendment" placeholder="Reason for amendment" value={reason} onChange={(event) => setReason(event.target.value)} disabled={readOnly} />
-              <div><button onClick={() => save("Amendment")} disabled={readOnly}>Add amendment</button></div>
+              <textarea rows={3} aria-label="Reason for amendment" placeholder="Reason for amendment" value={reason} onChange={(event) => updateDraft({ reason: event.target.value })} disabled={readOnly} />
+              <div><button type="button" onClick={() => save("Amendment")} disabled={readOnly}>Add amendment</button></div>
             </div>
             {!lastSigned && <p className="help">Sign a complete note before creating an amendment.</p>}
           </Panel>

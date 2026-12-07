@@ -13,14 +13,30 @@ export function resetCutoffFor(markers: ResetMarkers | null | undefined, assignm
 }
 
 export async function loadEventsForUser(admin: AdminClient, email: string): Promise<ProgressEvent[]> {
-  const { data, error } = await admin
-    .from("ehr_activity_events")
-    .select("event_id,action,patient_id,context,detail,occurred_at,provenance")
-    .eq("email", email)
-    .order("occurred_at", { ascending: true })
-    .limit(5000);
-  if (error) throw error;
-  return (data ?? []).map((row) => ({
+  const PAGE = 1000;
+  const rows: {
+    event_id: string;
+    action: string;
+    patient_id: string | null;
+    context: string | null;
+    detail: string | null;
+    occurred_at: string;
+    provenance: string | null;
+  }[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin
+      .from("ehr_activity_events")
+      .select("event_id,action,patient_id,context,detail,occurred_at,provenance")
+      .eq("email", email)
+      .order("occurred_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    if (!data?.length) break;
+    rows.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return rows.map((row) => ({
     id: row.event_id,
     action: row.action,
     patientId: row.patient_id,

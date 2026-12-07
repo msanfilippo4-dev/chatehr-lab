@@ -15,7 +15,7 @@ import "@/app/v5-billing.css";
 import "@/app/v5-tickets.css";
 import "@/app/v5-views.css";
 import "@/app/v5-core.css";
-import { ConfirmDialog, Panel, SimulationBadge } from "@/components/ui/primitives";
+import { ConfirmDialog, InlineAlert, Panel, SimulationBadge } from "@/components/ui/primitives";
 import { Gradebook } from "@/components/instructor/Gradebook";
 import { AdminConsole } from "@/components/admin/AdminConsole";
 import { download, type ViewProps } from "@/components/views/shared";
@@ -25,7 +25,7 @@ import { makeId, useWorkspace } from "@/hooks/useWorkspace";
 import { apiFetch, postJson } from "@/lib/api";
 import { slotState } from "@/lib/clinical/mar";
 import { defaultCourseConfig, VIEW_NAMES, type View } from "@/lib/config/defaults";
-import { exportEnvelope, importEnvelope } from "@/lib/db";
+import { exportEnvelope, importEnvelope, summarizeWorkspaceDiff } from "@/lib/db";
 import { ALWAYS_VISIBLE, DEFAULT_ROLE, PATIENT_VIEWS, SWITCHABLE_ROLES } from "@/lib/navigation";
 import { computeProgress, toProgressEvent } from "@/lib/progress";
 import { fullReset } from "@/lib/store/reset";
@@ -35,7 +35,7 @@ import { PatientBanner } from "./PatientBanner";
 import { TopBar } from "./TopBar";
 import { ViewSwitch } from "./ViewSwitch";
 
-export interface PreviewTarget { email: string; name: string; workspace: EHRState | null; progress: ProgressRow[]; submissions: unknown[] }
+export interface PreviewTarget { email: string; name: string; workspace: EHRState | null; progress: ProgressRow[]; submissions: unknown[]; resetMarkers?: Record<string, string> }
 
 type CourseDataSubmissions = NonNullable<ReturnType<typeof useCourseData>["courseData"]>["submissions"];
 
@@ -59,6 +59,11 @@ export function AppShell({ initialView }: { initialView?: View }) {
   const { role, view } = nav;
 
   useEffect(() => {
+    if (sessionStatus === "unauthenticated" && typeof window !== "undefined") {
+      const target = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+      window.location.assign(`/login?callbackUrl=${target}`);
+      return;
+    }
     if (sessionStatus !== "authenticated" || bootstrapped) return;
     refresh().catch(() => undefined).finally(() => setBootstrapped(true));
   }, [sessionStatus, bootstrapped, refresh]);
@@ -70,6 +75,13 @@ export function AppShell({ initialView }: { initialView?: View }) {
     initialized.current = true;
     nav.initialize();
   }, [bootstrapped, nav]);
+
+  useEffect(() => {
+    if (!railOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setRailOpen(false); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [railOpen]);
 
   const onProgress = useCallback((rows: ProgressRow[]) => { if (!preview) mergeProgress(rows); }, [mergeProgress, preview]);
   const workspace = useWorkspace({
@@ -83,7 +95,7 @@ export function AppShell({ initialView }: { initialView?: View }) {
     hydrateKey: preview ? `preview:${preview.email}` : "self",
     onProgress,
   });
-  const { state, dispatch, replace, ready, storage, setStorage, flushSync } = workspace;
+  const { state, dispatch, replace, commitServerState, ready, storage, setStorage, syncError, hasUnsavedChanges, flushSync, retrySync } = workspace;
   dispatchRef.current = dispatch;
 
   const patient = state.patients.find((item) => item.id === nav.patientId) ?? state.patients[0];
@@ -101,13 +113,17 @@ export function AppShell({ initialView }: { initialView?: View }) {
 
   function exportLearnerReport() {
     const events = state.audit.map(toProgressEvent);
+    const markers = preview ? (preview.resetMarkers ?? {}) : (courseData?.resetMarkers ?? {});
     const report = {
       generatedAt: new Date().toISOString(),
       course: "HINF 6105 Electronic Health Records",
       learner: owner,
       workspaceVersion: state.version,
       configVersion: courseData?.configVersion ?? 0,
-      progress: (courseData?.assignments ?? []).map((assignment) => ({ id: assignment.id, title: assignment.title, ...computeProgress(assignment, events) })),
+      progress: (courseData?.assignments ?? []).map((assignment) => {
+        const cutoff = [markers[assignment.id], markers["*"]].filter(Boolean).sort().at(-1) ?? null;
+        return { id: assignment.id, title: assignment.title, ...computeProgress(assignment, events, { resetCutoff: cutoff }) };
+      }),
       submissions: courseData?.submissions ?? [],
       auditEvidence: state.audit,
     };
@@ -130,12 +146,13 @@ export function AppShell({ initialView }: { initialView?: View }) {
         provenance: "earned" as const,
       };
       const next: EHRState = { ...imported.state, audit: [importEvent, ...imported.state.audit] };
-      replace(next);
-      setNotice(`Imported ${imported.eventCount} event(s). Imported evidence is labeled and counted separately from work done in this workspace.`);
       try {
-        await postJson("/api/course/reset", { scope: "import", workspace: next });
-        await refresh();
+        const result = await postJson<{ resetAt: string }>("/api/course/reset", { scope: "import", workspace: next });
+        commitServerState(next, result.resetAt, `Imported ${imported.eventCount} event(s) and saved to your course account.`);
+        setNotice(`Imported ${imported.eventCount} event(s). Imported evidence is labeled and counted separately from work done in this workspace.`);
+        await refresh().catch(() => undefined);
       } catch {
+        replace(next);
         setNotice("Import saved locally, but the cloud copy could not be updated yet. It will retry on your next action.");
       }
     }).catch(() => setNotice("Import failed. Choose a FordMS workspace export (JSON) created by this application."));
@@ -144,20 +161,34 @@ export function AppShell({ initialView }: { initialView?: View }) {
   async function resetAll() {
     setConfirmFullReset(false);
     const next = fullReset(state, `${role} learner`);
-    replace(next);
-    setNotice("Course workspace reset to the synthetic starting state. Submitted assignment versions were kept.");
-    nav.reset({ view: "Worklist", patientId: "PT-001" });
     try {
-      await postJson("/api/course/reset", { scope: "all", workspace: next });
-      await refresh();
+      const result = await postJson<{ resetAt: string }>("/api/course/reset", { scope: "all", workspace: next });
+      commitServerState(next, result.resetAt, "Course workspace reset and saved to your Fordham course account.");
+      setNotice("Course workspace reset to the synthetic starting state. Submitted assignment versions were kept.");
+      nav.reset({ view: "Worklist", patientId: "PT-001" });
+      await refresh().catch(() => undefined);
     } catch {
+      replace(next);
+      nav.reset({ view: "Worklist", patientId: "PT-001" });
       setStorage({ message: "Reset saved locally; the cloud copy will update on your next action.", tone: "error" });
     }
   }
 
+  async function handleSignOut() {
+    if (!preview && ready && !workspace.conflict && hasUnsavedChanges) {
+      try {
+        await flushSync();
+      } catch {
+        setNotice("Your latest changes could not be saved to your course account yet. Download a backup copy or retry saving before signing out.");
+        return;
+      }
+    }
+    await signOut({ callbackUrl: "/login" });
+  }
+
   async function enterPreview(email: string) {
-    const payload = await apiFetch<{ student?: { name?: string }; workspace: EHRState | null; progress: ProgressRow[]; submissions: unknown[] }>(`/api/instructor/preview?email=${encodeURIComponent(email)}`);
-    setPreview({ email, name: payload.student?.name ?? email, workspace: payload.workspace, progress: payload.progress, submissions: payload.submissions });
+    const payload = await apiFetch<{ student?: { name?: string }; workspace: EHRState | null; progress: ProgressRow[]; submissions: unknown[]; resetMarkers?: Record<string, string> }>(`/api/instructor/preview?email=${encodeURIComponent(email)}`);
+    setPreview({ email, name: payload.student?.name ?? email, workspace: payload.workspace, progress: payload.progress, submissions: payload.submissions, resetMarkers: payload.resetMarkers ?? {} });
     nav.reset({ view: "Worklist", role: DEFAULT_ROLE, patientId: "PT-001" });
   }
 
@@ -167,12 +198,12 @@ export function AppShell({ initialView }: { initialView?: View }) {
     refresh().catch(() => undefined);
   }
 
-  if (sessionStatus === "loading" || (sessionStatus === "authenticated" && !bootstrapped)) {
+  if (sessionStatus === "loading" || sessionStatus === "unauthenticated" || (sessionStatus === "authenticated" && !bootstrapped)) {
     return (
       <div className="app-shell">
         <main id="practice-ehr-main" tabIndex={-1} className="loading-main">
-          <Panel title="FordMS" subtitle="Loading your Fordham course workspace">
-            <p className="empty">Connecting to your course account…</p>
+          <Panel title="FordMS" subtitle={sessionStatus === "unauthenticated" ? "Redirecting to course sign in" : "Loading your Fordham course workspace"}>
+            <p className="empty">{sessionStatus === "unauthenticated" ? "Signing you in with your Fordham account…" : "Connecting to your course account…"}</p>
           </Panel>
         </main>
       </div>
@@ -193,8 +224,9 @@ export function AppShell({ initialView }: { initialView?: View }) {
     chartTab: nav.chartTab,
   };
   const previewCourseData = preview && courseData
-    ? { ...courseData, workspace: preview.workspace, progress: preview.progress, submissions: preview.submissions as CourseDataSubmissions }
+    ? { ...courseData, workspace: preview.workspace, resetMarkers: preview.resetMarkers ?? {}, progress: preview.progress, submissions: preview.submissions as CourseDataSubmissions }
     : courseData;
+  const conflictDiff = ready && !preview && workspace.conflict ? summarizeWorkspaceDiff(workspace.conflict.workspace, state) : null;
 
   return (
     <div className="app-shell">
@@ -211,8 +243,9 @@ export function AppShell({ initialView }: { initialView?: View }) {
         onExport={exportWorkspace}
         onImport={importWorkspace}
         onReset={() => setConfirmFullReset(true)}
-        onSignOut={() => signOut({ callbackUrl: "/login" })}
+        onSignOut={() => void handleSignOut()}
         onToggleNav={() => setRailOpen((open) => !open)}
+        navOpen={railOpen}
         readOnly={Boolean(preview) || !ready || !!workspace.conflict}
         configVersion={courseData?.configVersion ?? 0}
       />
@@ -230,17 +263,36 @@ export function AppShell({ initialView }: { initialView?: View }) {
               <span className={storage.tone === "error" ? "storage-error" : storage.tone === "busy" ? "storage-busy" : "storage-ok"} />
               {courseError && !courseData ? `${courseError} ` : ""}{storage.message}
             </div>
-            {ready && !preview && workspace.conflict && (
-              <section className="feedback-card" aria-label="Workspace recovery">
+            {ready && !preview && workspace.conflict && conflictDiff && (
+              <section className="feedback-card recovery-card" aria-label="Workspace recovery">
                 <h3>Choose your saved workspace</h3>
-                <p>This browser and your course account have different copies. You can download the browser copy before choosing which one to use.</p>
-                <p>A4 written analysis in this browser: {workspace.conflict.workspace.assignmentDrafts?.["FORDMS-A4"]?.length ?? 0} characters. In your account: {state.assignmentDrafts?.["FORDMS-A4"]?.length ?? 0} characters.</p>
-                <button onClick={() => download("fordms-browser-recovery.json", JSON.stringify(exportEnvelope(workspace.conflict!.workspace, owner)))}>Download browser copy</button>
-                <button onClick={() => workspace.resolveConflict(true)}>Use browser copy</button>
-                <button onClick={() => workspace.resolveConflict(false)}>Use course account copy</button>
+                <p>This browser and your course account have different copies. Download the browser copy first if you want a backup, then choose which copy to continue with.</p>
+                <ul className="recovery-summary">
+                  <li><strong>This browser:</strong> {conflictDiff.browserActions} recorded EHR action(s){conflictDiff.browserLatestAt ? ` · latest ${new Date(conflictDiff.browserLatestAt).toLocaleString()}` : ""}</li>
+                  <li><strong>Your course account:</strong> {conflictDiff.cloudActions} recorded EHR action(s){conflictDiff.cloudLatestAt ? ` · latest ${new Date(conflictDiff.cloudLatestAt).toLocaleString()}` : ""}</li>
+                  {conflictDiff.drafts.map((row) => (
+                    <li key={row.assignmentId}>
+                      <strong>{row.assignmentId.replace("FORDMS-", "")} written analysis:</strong> {row.browserChars} character(s) in this browser · {row.cloudChars} character(s) in your course account
+                    </li>
+                  ))}
+                </ul>
+                <div className="button-row">
+                  <button type="button" className="primary" onClick={() => workspace.resolveConflict(true)}>Use browser copy</button>
+                  <button type="button" onClick={() => workspace.resolveConflict(false)}>Use course account copy</button>
+                  <button type="button" onClick={() => download("fordms-browser-recovery.json", JSON.stringify(exportEnvelope(workspace.conflict!.workspace, owner), null, 2))}>Download browser copy</button>
+                </div>
               </section>
             )}
-            {courseError && !courseData && <button onClick={() => refresh().catch(() => undefined)}>Retry loading workspace</button>}
+            {ready && !preview && !workspace.conflict && syncError && (
+              <InlineAlert tone="danger" title="Cloud save could not finish">
+                <p>{syncError} Your work is still kept in this browser — do not clear browser data. Retry saving or download a backup copy before closing the page.</p>
+                <div className="button-row">
+                  <button type="button" className="primary" onClick={() => void retrySync()}>Retry cloud save</button>
+                  <button type="button" onClick={exportWorkspace}>Download backup copy</button>
+                </div>
+              </InlineAlert>
+            )}
+            {courseError && !courseData && <button type="button" onClick={() => refresh().catch(() => undefined)}>Retry loading workspace</button>}
             {notice && (
               <div className="notice-line" role="status">
                 <span className="storage-ok" />
@@ -264,6 +316,9 @@ export function AppShell({ initialView }: { initialView?: View }) {
                 refreshCourseData={refresh}
                 flushSync={flushSync}
                 replaceWorkspace={replace}
+                commitServerState={commitServerState}
+                exportWorkspace={exportWorkspace}
+                syncError={syncError}
               />
             )}
           </main>

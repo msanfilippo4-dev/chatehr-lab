@@ -14,7 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const EhrgoUploadSchema = z.object({
   activityId: z.string().refine((id) => EHRGO_ACTIVITIES.some((activity) => activity.id === id), "Choose an EHR Go activity."),
   name: z.string().trim().min(1).max(180).refine((name) => !/[\/\\\x00-\x1f\x7f]/.test(name), "Use a filename without path separators or control characters.")
-    .refine((name) => Object.hasOwn(EHRGO_FILE_TYPES, name.split(".").pop()?.toLowerCase() ?? ""), "Choose a PDF, Office document, CSV, text file, ZIP, or image."),
+    .refine((name) => name.includes(".") && Object.hasOwn(EHRGO_FILE_TYPES, name.split(".").pop()?.toLowerCase() ?? ""), "Choose a PDF, Office document, CSV, text file, ZIP, or image."),
   audience: z.enum(["student", "instructor"]).default("instructor"),
   bytes: z.number().int().positive().max(EHRGO_MAX_UPLOAD_BYTES, "Files must be 50 MB or smaller."),
 }).strict();
@@ -61,8 +61,8 @@ export function requireSameOrigin(request: Request) {
   const url = new URL(request.url);
   // Next may construct an internal localhost URL behind a proxy. The incoming
   // Host and forwarded scheme describe the address used by the browser.
-  const host = request.headers.get("host") ?? url.host;
-  const protocol = request.headers.get("x-forwarded-proto") ?? url.protocol.slice(0, -1);
+  const host = (request.headers.get("host") ?? url.host).split(",")[0].trim();
+  const protocol = (request.headers.get("x-forwarded-proto") ?? url.protocol.slice(0, -1)).split(",")[0].trim();
   if (!origin || origin !== `${protocol}://${host}`) throw new ApiError(403, "Start the upload from the FordMS materials page.", "FORBIDDEN");
 }
 
@@ -75,7 +75,12 @@ export async function listUploadedEhrgoMaterials(instructor: boolean, admin = cr
       if (error || !data) throw unavailable();
       const ids = data.filter((file) => file.name.endsWith(".json") && UUID.test(file.name.slice(0, -5))).map((file) => file.name.slice(0, -5));
       for (let start = 0; start < ids.length; start += 10) {
-        const batch = await Promise.all(ids.slice(start, start + 10).map((id) => readyRecord(admin, id, audience)));
+        const batch = await Promise.all(ids.slice(start, start + 10).map((id) =>
+          readyRecord(admin, id, audience).catch((error: unknown) => {
+            console.error("[fordms] skipping unreadable EHR Go material record", id, error instanceof Error ? error.message : error);
+            return null;
+          }),
+        ));
         records.push(...batch.filter((record): record is MaterialRecord => !!record));
       }
       if (data.length < 100) break;

@@ -6,6 +6,7 @@ import { ApiError, apiError, ok } from "@/lib/server/errors";
 import { loadEventsForUser, loadResetMarkers, resetCutoffFor } from "@/lib/server/progress";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { requireCourseUser } from "@/lib/server/session";
+import { snapshotWorkspace } from "@/lib/server/snapshots";
 import { buildEvidence, createSubmissionVersion } from "@/lib/server/submissions";
 import { parseJsonBody } from "@/lib/server/validation";
 
@@ -23,8 +24,12 @@ export async function POST(request: Request) {
     const now = Date.now();
     if (release?.release_at && Date.parse(release.release_at) > now) throw new ApiError(403, "This assignment has not been released yet.", "NOT_RELEASED");
     const late = Boolean(assignment.dueAt && Date.parse(assignment.dueAt) < now);
-    if (assignment.releaseState === "closed" || (release?.close_at && Date.parse(release.close_at) < now)) {
-      if (!(release?.accept_late ?? true) || assignment.releaseState === "closed") throw new ApiError(403, "This assignment is closed. Contact the instructor if you need an extension.", "CLOSED");
+    if (
+      assignment.releaseState === "closed"
+      || (release?.close_at && Date.parse(release.close_at) < now)
+      || (late && release?.accept_late === false)
+    ) {
+      throw new ApiError(403, "This assignment is closed. Contact the instructor if you need an extension.", "CLOSED");
     }
 
     const [workspaceRow, events, markers] = await Promise.all([
@@ -36,6 +41,9 @@ export async function POST(request: Request) {
     const progress = computeProgress(assignment, events, { resetCutoff: resetCutoffFor(markers, assignment.id) });
     if (!progress.complete) throw new ApiError(409, "Complete all required EHR actions before submitting. Save your work and wait for the cloud save confirmation first.", "INCOMPLETE", progress.requirements.filter((item) => !item.complete).map((item) => item.label));
 
+    if (workspaceRow.data?.workspace) {
+      await snapshotWorkspace(admin, user.email, "pre_submit", user.email, assignment.id, workspaceRow.data.workspace);
+    }
     const evidence = buildEvidence(assignment, progress, events, workspaceRow.data?.workspace ?? null);
     const result = await createSubmissionVersion(admin, {
       email: user.email,

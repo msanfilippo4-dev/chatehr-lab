@@ -23,21 +23,43 @@ export async function POST(request: Request) {
     if (body.scope === "assignment" && !body.assignmentId) throw new ApiError(400, "Choose the assignment to reset.", "VALIDATION");
     if (body.workspace?.meta?.owner && body.workspace.meta.owner.toLowerCase() !== user.email) throw new ApiError(403, "This workspace belongs to a different account.", "OWNER_MISMATCH");
 
+    let normalizedWorkspace = null;
+    if (body.workspace) {
+      try {
+        normalizedWorkspace = normalizeState(body.workspace, user.email);
+      } catch {
+        throw new ApiError(400, "The replacement workspace could not be read.", "BAD_WORKSPACE");
+      }
+    }
+
     const now = new Date().toISOString();
     const reason = body.scope === "import" ? "import" : body.scope === "all" ? "full_reset" : "scoped_reset";
     await snapshotWorkspace(admin, user.email, reason, user.email, body.assignmentId ?? null);
-    if (body.scope !== "import") await recordResetMarker(admin, user.email, body.scope === "all" ? "*" : body.assignmentId!, now);
 
     const effective = await loadEffectiveAssignments(admin);
-    if (body.workspace) {
-      const workspace = normalizeState(body.workspace, user.email);
-      const write = await admin.from("ehr_user_workspaces").upsert({ email: user.email, workspace, schema_version: 4, updated_at: now, ...(body.scope === "import" ? { last_import_at: now } : {}) }, { onConflict: "email" });
+    if (normalizedWorkspace) {
+      const existing = await admin.from("ehr_user_workspaces").select("reset_markers").eq("email", user.email).maybeSingle();
+      if (existing.error) throw existing.error;
+      const existingMarkers = (existing.data?.reset_markers as Record<string, string> | null) ?? {};
+      const nextMarkers = body.scope !== "import"
+        ? { ...existingMarkers, [body.scope === "all" ? "*" : body.assignmentId!]: now }
+        : existingMarkers;
+      const write = await admin.from("ehr_user_workspaces").upsert({
+        email: user.email,
+        workspace: normalizedWorkspace,
+        schema_version: 4,
+        updated_at: now,
+        reset_markers: nextMarkers,
+        ...(body.scope === "import" ? { last_import_at: now } : { last_reset_at: now }),
+      }, { onConflict: "email" });
       if (write.error) throw write.error;
-      const events = toEventRows(user.email, workspace.audit, now);
+      const events = toEventRows(user.email, normalizedWorkspace.audit, now);
       if (events.length) {
         const eventWrite = await admin.from("ehr_activity_events").upsert(events, { onConflict: "email,event_id", ignoreDuplicates: true });
         if (eventWrite.error) throw eventWrite.error;
       }
+    } else if (body.scope !== "import") {
+      await recordResetMarker(admin, user.email, body.scope === "all" ? "*" : body.assignmentId!, now);
     }
     const { rows } = await computeServerProgress(admin, user.email, effective.assignments, effective.version);
     return ok({ resetAt: now, scope: body.scope, assignmentId: body.assignmentId ?? null, progress: rows });

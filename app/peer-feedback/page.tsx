@@ -9,6 +9,7 @@ import "../ehrgo/materials.css";
 import "./peer.css";
 
 export const metadata: Metadata = { title: "Project peer feedback | FordMS" };
+export const dynamic = "force-dynamic";
 const kinds: FeedbackKind[] = ["contribution", "presentation"];
 
 export default async function PeerFeedbackPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
@@ -22,18 +23,24 @@ export default async function PeerFeedbackPage({ searchParams }: { searchParams:
   const studentEmail = preview ? teams.flatMap(team => team.members)[0]?.email ?? "" : user.email;
   const own = teams.find(team => team.members.some(member => member.email === studentEmail));
   return <div className="materials-shell peer-page">
-    <header className="topbar"><Link href="/" className="brand materials-brand"><span className="brand-mark">F</span><span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span></Link>
-      <nav className="materials-nav"><Link href="/slides">Final class slides</Link><Link href="/final">Project instructions</Link><Link href="/grades">Grades</Link></nav>
+    <a href="#main" className="skip-link">Skip to peer feedback</a>
+    <header className="topbar"><Link href="/" className="brand materials-brand"><span className="brand-mark" aria-hidden="true">F</span><span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span></Link>
+      <nav className="materials-nav" aria-label="Course navigation"><Link href="/">Practice EHR</Link><Link href="/slides">Final class slides</Link><Link href="/final">Project instructions</Link><Link href="/grades">Grades</Link><Link href="/peer-feedback" aria-current="page">Peer feedback</Link></nav>
     </header>
-    <main className="materials-main">
-      <h1>Project peer feedback</h1>
+    <main id="main" tabIndex={-1} className="materials-main">
+      <div className="materials-heading">
+        <p className="materials-kicker">HINF 6105 · Final project</p>
+        <h1>Project peer feedback</h1>
+      </div>
       {staff && <p><Link href={preview ? "/peer-feedback" : "/peer-feedback?view=student"}>{preview ? "Back to instructor results" : "Preview student forms"}</Link></p>}
       {preview && <p>Student preview · Example team assignment. You can try the fields here. Submitting is disabled.</p>}
       {staff && !preview ? <FacultyResults teams={teams} /> : own ? <>
         <p>Your team is {own.name}. Course instructors can see your name and responses. Your classmates cannot see them.</p>
         {await Promise.all(kinds.map(async kind => <ReviewForm key={kind} kind={kind} targets={targetsFor(teams, studentEmail, kind)} preview={preview} saved={preview ? null : await loadReceipt(user.email, kind)} />))}
       </> : <p>Contact your instructor to be added to a project team.</p>}
-    </main></div>;
+    </main>
+    <footer><span>Fordham HINF 6105 · Project peer feedback</span><span>Confidential instructor record</span></footer>
+  </div>;
 }
 
 async function FacultyResults({ teams }: { teams: Awaited<ReturnType<typeof loadTeams>> }) {

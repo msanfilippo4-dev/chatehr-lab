@@ -17,6 +17,11 @@ export async function GET() {
     for (const result of [workspaceResult, progressResult, submissionsResult]) if (result.error) throw result.error;
     const isStaff = user.role !== "student";
     const config = { ...effective.config, assignments: effective.assignments };
+    const submissions = (submissionsResult.data ?? []).map((row) => (
+      !isStaff && row.status !== "graded"
+        ? { ...row, score: null, rubric_total: null, feedback: null, graded_at: null, graded_by: null }
+        : row
+    ));
     return ok({
       user: { email: user.email, name: user.name, role: user.role },
       assignments: isStaff ? effective.assignments : effective.assignments.filter((item) => item.releaseState !== "hidden"),
@@ -28,7 +33,7 @@ export async function GET() {
       workspaceUpdatedAt: workspaceResult.data?.updated_at ?? null,
       resetMarkers: workspaceResult.data?.reset_markers ?? {},
       progress: progressResult.data ?? [],
-      submissions: submissionsResult.data ?? [],
+      submissions,
     });
   } catch (error) {
     return apiError(error);

@@ -92,14 +92,16 @@ export function computeProgress(
       if (!matchesRequirement(requirement, event)) continue;
       const key = dedupKey(event);
       const existing = seen.get(key);
-      // Earned evidence outranks imported evidence for the same entity.
-      if (!existing || (existing.provenance === "imported" && event.provenance === "earned")) seen.set(key, event);
+      // Keep the latest earned event for an entity (reflecting corrections), and never let imported overwrite earned.
+      if (!existing || event.provenance === "earned" || existing.provenance !== "earned") seen.set(key, event);
     }
     const credited = Array.from(seen.values());
-    const earnedCount = credited.filter((event) => event.provenance === "earned").length;
-    const importedCount = credited.length - earnedCount;
+    const earnedEvents = credited.filter((event) => event.provenance === "earned");
+    const importedEvents = credited.filter((event) => event.provenance !== "earned");
+    const earnedCount = earnedEvents.length;
+    const importedCount = importedEvents.length;
     const completedCount = Math.min(credited.length, requirement.minimumCount);
-    const evidence = credited.slice(0, requirement.minimumCount);
+    const evidence = [...earnedEvents, ...importedEvents].slice(0, requirement.minimumCount);
     return {
       ...requirement,
       earnedCount,
@@ -133,8 +135,8 @@ export function mergeSavedProgress(local: AssignmentProgressResult, row?: { prog
 function summarizeProgress(requirements: RequirementProgress[]): AssignmentProgressResult {
   const totalUnits = requirements.reduce((sum, item) => sum + item.minimumCount, 0);
   const completedUnits = requirements.reduce((sum, item) => sum + item.completedCount, 0);
-  const importedUnits = requirements.reduce((sum, item) => sum + Math.min(item.importedCount, item.minimumCount), 0);
-  const earnedUnits = completedUnits - importedUnits;
+  const earnedUnits = requirements.reduce((sum, item) => sum + Math.min(item.earnedCount, item.minimumCount), 0);
+  const importedUnits = completedUnits - earnedUnits;
   const complete = requirements.every((item) => item.complete);
   const status: AssignmentProgressStatus = complete ? "ready" : completedUnits > 0 ? "in_progress" : "not_started";
   return {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog, InlineAlert, Panel, SimulationBadge, Status, type Tone } from "@/components/ui/primitives";
 import { apiFetch, postJson } from "@/lib/api";
 import { formatEt } from "@/lib/quiz-time";
@@ -50,11 +50,17 @@ export function Quizzes({ readOnly }: { readOnly: boolean }) {
     }
   }, []);
 
+  const detailRequest = useRef(0);
+
   const loadDetail = useCallback(async (week: number) => {
+    const seq = ++detailRequest.current;
     try {
-      setDetail(await apiFetch<QuizDetail>(`/api/quizzes/${week}`));
+      const next = await apiFetch<QuizDetail>(`/api/quizzes/${week}`);
+      if (detailRequest.current !== seq) return;
+      setDetail(next);
       setMessage("");
     } catch (caught) {
+      if (detailRequest.current !== seq) return;
       setMessage(caught instanceof Error ? caught.message : "Quiz could not be loaded.");
     }
   }, []);

@@ -32,17 +32,21 @@ function unavailable(source: string) {
 }
 
 async function participationFor(admin: AdminClient, email?: string) {
-  let responses = admin.from("ehr_live_poll_responses").select("session_id,poll_id,email");
-  if (email) responses = responses.eq("email", email);
+  const normalizedTarget = email?.trim().toLowerCase();
   const totals = new Map<string, number>();
   try {
     for (let from = 0; ; from += 500) {
-      const { data, error } = await responses.order("session_id").order("poll_id").order("email").range(from, from + 499);
+      let query = admin.from("ehr_live_poll_responses").select("session_id,poll_id,email");
+      if (normalizedTarget) query = query.eq("email", normalizedTarget);
+      const { data, error } = await query.order("session_id").order("poll_id").order("email").range(from, from + 499);
       if (error) throw error;
-      for (const row of data) totals.set(row.email, (totals.get(row.email) ?? 0) + 1);
+      for (const row of data) {
+        const key = String(row.email ?? "").trim().toLowerCase();
+        if (key) totals.set(key, (totals.get(key) ?? 0) + 1);
+      }
       if (data.length < 500) break;
     }
-    return (student: string): Participation => ({ responses: totals.get(student) ?? 0 });
+    return (student: string): Participation => ({ responses: totals.get(student.trim().toLowerCase()) ?? 0 });
   } catch (error) {
     unavailable("live responses")(error);
     return (_student: string): Participation => ({ responses: null });
@@ -72,9 +76,14 @@ function makeRecord(input: {
   // The syllabus counts three EHR Go activities equally within the 12% share. Activity 2 has no FordMS receipt type yet.
   const perActivity = weight.ehrGo / 3;
   const applied: GradeComponent[] = activities.map((activity) => {
-    const latest = ehrGo?.find((receipt) => receipt.activityId === activity.id);
-    const grade = latest && published?.ehrGo?.find((item) => item.submissionId === latest.id);
-    const status = grade ? `Answer sheet received · Graded · ${grade.feedback}`
+    const matching = ehrGo?.filter((receipt) => receipt.activityId === activity.id) ?? [];
+    const latest = matching[0];
+    // Match against all submitted receipts (newest first) so uploading a later revision does not hide an already-published score.
+    const gradedReceipt = matching.find((receipt) => published?.ehrGo?.some((item) => item.submissionId === receipt.id));
+    const grade = gradedReceipt ? published?.ehrGo?.find((item) => item.submissionId === gradedReceipt.id) : undefined;
+    const newerRevision = Boolean(latest && gradedReceipt && latest.id !== gradedReceipt.id);
+    const status = grade
+      ? `Answer sheet received · Graded${newerRevision ? " (newer revision received)" : ""} · ${grade.feedback}`
       : ehrGo == null ? "Receipts unavailable" : latest ? "Answer sheet received · awaiting score" : "No FordMS answer sheet";
     return {
       label: `EHR Go ${activity.id === "74" ? "Activity 1" : "Activity 3"} · ${activity.title}`,
@@ -91,7 +100,7 @@ function makeRecord(input: {
   const quizComponent = {
     label: "Graded quizzes", weight: weight.quizzes,
     score: published?.quizzes ?? (finalizedQuizCount ? quiz?.score ?? null : null),
-    status: published ? "Curved" : quizStatus,
+    status: published ? (quiz != null ? `Curved · ${quizStatus}` : "Curved") : quizStatus,
   };
   const participationComponent = {
     label: "Participation and breakouts", weight: weight.participation,
@@ -119,7 +128,10 @@ export async function loadCourseGrades(user: CourseUserContext) {
   const staff = user.role === "instructor" || user.role === "admin";
   const [{ assignments }, publishedScores] = await Promise.all([
     loadEffectiveAssignments(admin),
-    loadPublishedCourseScores(admin, staff ? undefined : user.email),
+    loadPublishedCourseScores(admin, staff ? undefined : user.email).catch((error) => {
+      unavailable("published course scores")(error);
+      return new Map<string, PublishedCourseScores>();
+    }),
   ]);
   // The published syllabus gives A1–A4 equal shares. Older configurations can still have their previous weights.
   const syllabusAssignments = defaultAssignments.map((item) => {

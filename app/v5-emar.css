@@ -28,7 +28,7 @@
 .mar-legend .cell-button { font-size: 11px; padding: 2px 9px; }
 
 /* Scan panel */
-.scan-panel { margin-bottom: 14px; border-color: #c9dbf1; }
+.scan-panel { margin-bottom: 14px; border-color: var(--control-border); }
 .scan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
 .scan-head h2 { font-size: 17px; color: var(--ink); margin: 0; }
 .scan-head p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
@@ -63,7 +63,7 @@
 .flow-grid tbody th { text-align: left; font-weight: 700; color: var(--ink); background: #fff; font-size: 13px; }
 .flow-grid tbody td { min-width: 88px; }
 .flow-grid thead th small { display: block; font-weight: 500; font-size: 10.5px; color: var(--muted); }
-.flow-grid td.muted-cell { color: #b3bac6; }
+.flow-grid td.muted-cell { color: #5c6678; }
 .flow-grid tr.ews-row, .flow-grid tr.ews-row th { background: #fff4f2; }
 .flow-grid tr.ews-row td small { display: block; font-size: 10.5px; color: var(--muted); }
 .ews-pill { display: inline-grid; place-items: center; min-width: 30px; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 13px; }

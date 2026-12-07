@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Field, InlineAlert, PageHeader, Panel, SimulationBadge, Status, Tip } from "@/components/ui/primitives";
 import type { EligibilityCheck, Patient, Referral } from "@/lib/types";
 import { nowIso, type ViewProps } from "./shared";
@@ -33,7 +33,7 @@ export function Registration(props: ViewProps) {
 
 function RegisterPanel({ state, dispatch, config, selectPatient, readOnly }: ViewProps) {
   const [form, setForm] = useState({ ...EMPTY_FORM, insurerId: config.insurers[0]?.id ?? "" });
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{ text: string; tone: "success" | "error" } | null>(null);
 
   const candidates = useMemo(() => {
     if (!form.name.trim() && !form.dob) return [];
@@ -49,7 +49,7 @@ function RegisterPanel({ state, dispatch, config, selectPatient, readOnly }: Vie
   function register(event: FormEvent) {
     event.preventDefault();
     if (!form.name.trim() || !form.dob || !form.phone.trim()) {
-      setMessage("Name, date of birth, and phone are required before a record can be created.");
+      setMessage({ text: "Name, date of birth, and phone are required before a record can be created.", tone: "error" });
       return;
     }
     const insurer = config.insurers.find((item) => item.id === form.insurerId);
@@ -77,9 +77,12 @@ function RegisterPanel({ state, dispatch, config, selectPatient, readOnly }: Vie
     };
     dispatch({ type: "registerPatient", patient: newPatient, duplicateCandidates: candidates.map((c) => c.id) });
     if (candidates.length) dispatch({ type: "escalateIdentity", patientId: newPatient.id, candidateId: candidates[0].id });
-    setMessage(candidates.length
-      ? `Record ${newPatient.mrn} created and flagged for HIM identity review because ${candidates.length} possible match(es) exist.`
-      : `Record ${newPatient.mrn} created. No existing match was found on name, date of birth, or phone.`);
+    setMessage({
+      text: candidates.length
+        ? `Record ${newPatient.mrn} created and flagged for HIM identity review because ${candidates.length} possible match(es) exist.`
+        : `Record ${newPatient.mrn} created. No existing match was found on name, date of birth, or phone.`,
+      tone: "success",
+    });
     setForm({ ...form, name: "", dob: "", phone: "", address: "", memberId: "" });
     selectPatient(newPatient.id);
   }
@@ -100,7 +103,7 @@ function RegisterPanel({ state, dispatch, config, selectPatient, readOnly }: Vie
           <Field label="Pronouns"><input value={form.pronouns} onChange={(e) => set({ pronouns: e.target.value })} /></Field>
           <Field label="Preferred language"><input value={form.language} onChange={(e) => set({ language: e.target.value })} /></Field>
           <Field label="Phone"><input value={form.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="(212) 555-0100" /></Field>
-          <Field label="Address"><input className="wide" value={form.address} onChange={(e) => set({ address: e.target.value })} /></Field>
+          <Field label="Address" className="wide"><input value={form.address} onChange={(e) => set({ address: e.target.value })} /></Field>
           <Field label="Insurer">
             <select value={form.insurerId} onChange={(e) => set({ insurerId: e.target.value })}>
               {config.insurers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -112,7 +115,7 @@ function RegisterPanel({ state, dispatch, config, selectPatient, readOnly }: Vie
         <div className="button-row">
           <button className="primary" type="submit" disabled={readOnly}>{candidates.length ? "Register anyway and flag for review" : "Create record"}</button>
         </div>
-        {message && <p className="form-message success" role="status">{message}</p>}
+        {message && <p className={`form-message ${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
       </form>
       <Tip>A duplicate chart is cheap to create and expensive to undo: results, allergies, and claims split across two records. Open the existing chart whenever two identifiers match.</Tip>
     </Panel>
@@ -125,7 +128,7 @@ function MatchPanel({ candidates, dispatch, selectPatient }: { candidates: Patie
       <strong>Possible existing record{candidates.length > 1 ? "s" : ""}</strong>
       <p>Compare identifiers before creating a new chart. Registering anyway sends the pair to the HIM identity queue.</p>
       <table>
-        <thead><tr><th>Name</th><th>MRN</th><th>DOB</th><th>Phone</th><th></th></tr></thead>
+        <thead><tr><th scope="col">Name</th><th scope="col">MRN</th><th scope="col">DOB</th><th scope="col">Phone</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead>
         <tbody>
           {candidates.map((c) => (
             <tr key={c.id}>
@@ -149,6 +152,10 @@ function EligibilityPanel({ state, dispatch, config, patient, makeId, readOnly }
   const patientChecks = state.eligibilityChecks.filter((check) => check.patientId === patient.id);
   const patientInsurer = config.insurers.find((item) => item.id === patient.insurerId);
   const set = (patch: Partial<typeof eligibility>) => setEligibility({ ...eligibility, ...patch });
+
+  useEffect(() => {
+    setEligibility((current) => ({ ...current, planType: patientInsurer?.planTypes[0] ?? "" }));
+  }, [patient.id, patientInsurer]);
 
   function verify() {
     const insurer = config.insurers.find((item) => item.id === (patient.insurerId ?? config.insurers[0]?.id));

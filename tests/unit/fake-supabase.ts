@@ -49,6 +49,7 @@ class FakeQuery {
   private returning = false;
   private single = false;
   private limitCount: number | null = null;
+  private rangeSlice: [number, number] | null = null;
 
   constructor(private db: FakeDb, private table: string) {}
 
@@ -88,6 +89,10 @@ class FakeQuery {
     this.limitCount = count;
     return this;
   }
+  range(from: number, to: number) {
+    this.rangeSlice = [from, to];
+    return this;
+  }
   maybeSingle() {
     this.single = true;
     return this;
@@ -120,6 +125,7 @@ class FakeQuery {
         if (this.columns.includes("*")) return { ...row };
         return Object.fromEntries(this.columns.map((column) => [column, row[column] ?? null]));
       });
+      if (this.rangeSlice != null) found = found.slice(this.rangeSlice[0], this.rangeSlice[1] + 1);
       if (this.limitCount != null) found = found.slice(0, this.limitCount);
       return { data: this.single ? (found[0] ?? null) : found, error: null };
     }

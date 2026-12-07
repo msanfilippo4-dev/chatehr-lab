@@ -68,25 +68,30 @@ export function QueryStudio({ state, dispatch, makeId, readOnly }: ViewProps) {
   const [stratifyBy, setStratifyBy] = useState<Stratum>("insurance");
   const [validationNote, setValidationNote] = useState("");
   const [saveNote, setSaveNote] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<{ text: string; tone: "success" | "error" } | null>(null);
   const query = queryDefinitions.find((item) => item.name === queryName) ?? queryDefinitions[0];
 
   const evaluated = useMemo(() => state.patients.map((patient) => ({ patient, result: query.test(patient, state) })), [query, state]);
   const matches = evaluated.filter((row) => row.result === true).map((row) => row.patient);
   const missing = evaluated.filter((row) => row.result === null).map((row) => row.patient);
   const displayed = latest ? state.patients.filter((p) => latest.ids.includes(p.id)) : [];
+  const keyOf = (p: Patient) => (stratifyBy === "insurance" ? p.insurance : stratifyBy === "language" ? p.language : p.sex);
   const groups = useMemo(() => {
-    const keyOf = (p: Patient) => (stratifyBy === "insurance" ? p.insurance : stratifyBy === "language" ? p.language : p.sex);
-    const present = [...new Set(state.patients.map(keyOf))];
+    const present = [...new Set(state.patients.map((p) => (stratifyBy === "insurance" ? p.insurance : stratifyBy === "language" ? p.language : p.sex)))];
     return present.map((label) => ({
       label,
-      numerator: displayed.filter((p) => keyOf(p) === label).length,
-      denominator: state.patients.filter((p) => keyOf(p) === label).length,
+      numerator: displayed.filter((p) => (stratifyBy === "insurance" ? p.insurance : stratifyBy === "language" ? p.language : p.sex) === label).length,
+      denominator: state.patients.filter((p) => (stratifyBy === "insurance" ? p.insurance : stratifyBy === "language" ? p.language : p.sex) === label).length,
     }));
   }, [stratifyBy, displayed, state.patients]);
 
   function runQuery() {
     const ids = matches.map((p) => p.id);
+    const present = [...new Set(state.patients.map(keyOf))];
+    const stratification = present.map((label) => ({
+      label,
+      count: matches.filter((p) => keyOf(p) === label).length,
+    }));
     setLatest({ ids, missing: missing.map((p) => p.id) });
     dispatch({
       type: "runQuery",
@@ -99,29 +104,29 @@ export function QueryStudio({ state, dispatch, makeId, readOnly }: ViewProps) {
         patientIds: ids,
         denominator: state.patients.length,
         missing: missing.length,
-        stratification: groups.map((g) => ({ label: g.label, count: g.numerator })),
+        stratification,
       },
     });
-    setStatus(`Ran "${query.name}": ${ids.length} of ${state.patients.length} patients matched; ${missing.length} could not be evaluated because the data element is missing or not final.`);
+    setStatus({ text: `Ran "${query.name}": ${ids.length} of ${state.patients.length} patients matched; ${missing.length} could not be evaluated because the data element is missing or not final.`, tone: "success" });
   }
 
   function saveDefinition() {
     if (saveNote.trim().length < 20) {
-      setStatus("Write a definition note of at least 20 characters before saving.");
+      setStatus({ text: "Write a definition note of at least 20 characters before saving.", tone: "error" });
       return;
     }
     dispatch({ type: "saveQuery", definition: { id: makeId("QDEF"), name: query.name, baseQuery: query.sql, note: saveNote.trim(), createdAt: nowIso() } });
     setSaveNote("");
-    setStatus(`Saved a reusable definition for "${query.name}".`);
+    setStatus({ text: `Saved a reusable definition for "${query.name}".`, tone: "success" });
   }
 
   function recordValidation() {
     if (!latest || validationNote.trim().length < 80) {
-      setStatus("Run a query and enter a validation note of at least 80 characters.");
+      setStatus({ text: "Run a query and enter a validation note of at least 80 characters.", tone: "error" });
       return;
     }
     dispatch({ type: "validateQuery", name: query.name, rowCount: displayed.length, note: validationNote.trim() });
-    setStatus("Validation evidence recorded.");
+    setStatus({ text: "Validation evidence recorded.", tone: "success" });
   }
 
   return (
@@ -145,7 +150,7 @@ export function QueryStudio({ state, dispatch, makeId, readOnly }: ViewProps) {
               <p><b>Denominator:</b> all {state.patients.length} patients in this workspace with a usable value for the data element. Patients with a missing or non-final value are reported separately, never silently dropped.</p>
               <pre className="query-preview" aria-label="Query logic preview">{query.sql}</pre>
               <div><button className="primary" onClick={runQuery} disabled={readOnly}>Run cohort query</button></div>
-              {status && <p className="form-message success" role="status">{status}</p>}
+              {status && <p className={`form-message ${status.tone}`} role={status.tone === "error" ? "alert" : "status"}>{status.text}</p>}
             </div>
           </Panel>
           {latest && (

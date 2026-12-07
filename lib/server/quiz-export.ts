@@ -20,7 +20,11 @@ function csvResponse(csv: string, name: string) {
 }
 
 function exportable(context: ClassContext, includeTest: boolean) {
-  return classResults(context).students.filter((student) => student.enrollment_status === "active" || (includeTest && student.enrollment_status === "test"));
+  return classResults(context).students.filter((student) => (
+    student.enrollment_status === "active"
+    || student.enrollment_status === "invited"
+    || (includeTest && student.enrollment_status === "test")
+  ));
 }
 
 function names(student: { name: string | null; email: string; first_name: string | null; last_name: string | null; blackboard_username: string | null }) {
@@ -37,7 +41,8 @@ const fixed2 = (value: number | null | undefined) => (value == null ? "" : Numbe
 export async function quizCsv(admin: AdminClient, actor: string, scope: string, options: { includeTest: boolean; week: string }) {
   const week = options.week ? parseWeekParam(options.week) : undefined;
   if (scope === "quiz-items" && !week) throw new ApiError(400, "Choose a week for the item analysis export.", "VALIDATION");
-  const context = await loadClassContext(admin, { includeTest: options.includeTest, week });
+  const filterWeek = scope === "quiz-attempts" || scope === "quiz-items" ? week : undefined;
+  const context = await loadClassContext(admin, { includeTest: options.includeTest, week: filterWeek });
   let csv: string;
   let name: string;
   let rowCount: number;

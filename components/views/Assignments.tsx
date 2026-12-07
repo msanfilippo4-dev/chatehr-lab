@@ -25,6 +25,9 @@ interface Props {
   refreshCourseData: () => Promise<unknown>;
   flushSync: () => Promise<unknown>;
   replaceWorkspace: (next: EHRState, message?: string) => void;
+  commitServerState?: (next: EHRState, serverSavedAt: string | null, message?: string) => void;
+  exportWorkspace?: () => void;
+  syncError?: string | null;
   navigate: (target: NavTarget) => void;
 }
 
@@ -36,7 +39,7 @@ function cutoffFor(courseData: CourseData | null, id: string) {
 
 function statusFor(submission: CourseSubmission | undefined, progress: AssignmentProgressResult): { label: string; tone: Tone } {
   if (submission?.status === "graded") return { label: `Graded ${submission.score}/100`, tone: "good" };
-  if (submission?.status === "revision_requested") return { label: "Returned for revision", tone: "warn" };
+  if (submission?.status === "revision_requested" || submission?.status === "returned") return { label: "Returned for revision", tone: "warn" };
   if (submission) return { label: `Submitted v${submission.version}`, tone: "info" };
   if (progress.complete) return { label: "Ready to submit", tone: "good" };
   if (progress.status === "in_progress") return { label: "In progress", tone: "warn" };
@@ -123,7 +126,7 @@ function AssignmentList({ assignments, active, progressFor, submissions, onSelec
         const status = statusFor(itemSubmission, itemProgress);
         const chip = itemSubmission?.status === "graded"
           ? `${itemSubmission.score}/100`
-          : itemSubmission?.status === "revision_requested"
+          : itemSubmission?.status === "revision_requested" || itemSubmission?.status === "returned"
             ? "Revise"
             : itemSubmission ? "Submitted" : `${itemProgress.percent}%`;
         const due = new Date(item.dueAt).toLocaleDateString([], { month: "short", day: "numeric", timeZone: "America/New_York" });
@@ -173,7 +176,14 @@ function AssignmentHeader({ assignment, progress, submission, serverRow }: {
           <strong>{status.label}</strong>
         </div>
       </div>
-      <div className="progress-bar" aria-label="Assignment progress">
+      <div
+        className="progress-bar"
+        role="progressbar"
+        aria-label="Assignment progress"
+        aria-valuenow={progress.percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
         <i style={{ width: `${progress.percent}%` }} className={progress.hasImportedEvidence ? "imported" : ""} />
       </div>
       <p className="help">The {assignment.estimatedMinutes}-minute estimate is for planning only. Time spent does not affect your grade, and you do not need to restart if you take longer.</p>
@@ -182,7 +192,7 @@ function AssignmentHeader({ assignment, progress, submission, serverRow }: {
           <p>{progress.importedUnits} of {progress.completedUnits} completed unit(s) come from an imported workspace. Imported evidence is shown to the instructor separately. Redo those actions here if you want them counted as work done in this workspace.</p>
         </InlineAlert>
       )}
-      {submission?.status === "revision_requested" && (
+      {(submission?.status === "revision_requested" || submission?.status === "returned") && (
         <div className="return-card">
           <strong>Returned for revision {formatWhen(submission.returned_at)}</strong>
           <p>{submission.return_comment}</p>
@@ -323,7 +333,7 @@ function RubricPanel({ assignment }: { assignment: CourseAssignment }) {
   );
 }
 
-function SubmitPanel({ state, dispatch, assignment, progress, submission, message, setMessage, readOnly, flushSync, refreshCourseData }: Props & {
+function SubmitPanel({ state, dispatch, assignment, progress, submission, message, setMessage, readOnly, flushSync, refreshCourseData, exportWorkspace, syncError }: Props & {
   assignment: CourseAssignment;
   progress: AssignmentProgressResult;
   submission: CourseSubmission | undefined;
@@ -331,9 +341,12 @@ function SubmitPanel({ state, dispatch, assignment, progress, submission, messag
   setMessage: (message: Message) => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const [confirmGradedResubmit, setConfirmGradedResubmit] = useState(false);
   const text = state.assignmentDrafts?.[assignment.id] ?? submission?.reflection ?? "";
+  const missingRequirements = progress.requirements.filter((item) => !item.complete);
 
-  async function submit() {
+  async function executeSubmit() {
+    setConfirmGradedResubmit(false);
     setSubmitting(true);
     setMessage({ text: "", tone: "success" });
     try {
@@ -349,11 +362,22 @@ function SubmitPanel({ state, dispatch, assignment, progress, submission, messag
         setMessage({ ...confirmation, text: `${confirmation.text} The receipt could not be refreshed. Reload to view it; you do not need to resubmit.` });
       }
     } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : "Submission failed.", tone: "error", assignmentId: assignment.id });
+      const detail = error instanceof Error ? error.message : "Submission failed.";
+      setMessage({ text: `${detail} Your written analysis and workspace remain saved in this browser.`, tone: "error", assignmentId: assignment.id });
     } finally {
       setSubmitting(false);
     }
   }
+
+  function requestSubmit() {
+    if (submission?.status === "graded") {
+      setConfirmGradedResubmit(true);
+      return;
+    }
+    void executeSubmit();
+  }
+
+  const gradedFloorApplied = submission?.status === "graded" && submission.score != null && submission.score < 80;
 
   return (
     <Panel title="Submit for grading" subtitle="You may resubmit; every version is kept and the newest one is graded">
@@ -373,31 +397,62 @@ function SubmitPanel({ state, dispatch, assignment, progress, submission, messag
             rows={9}
             value={text}
             onChange={(event) => dispatch({ type: "draftAssignment", assignmentId: assignment.id, text: event.target.value })}
-            maxLength={5000}
+            maxLength={10000}
             placeholder="Write your evidence-based analysis here. Do not include real patient information."
             disabled={readOnly || submitting}
           />
         </label>
+        {!progress.complete && (
+          <InlineAlert tone="warn" title="Complete the remaining EHR actions to unlock submission">
+            <p>Remaining: {missingRequirements.map((item) => `${item.label} (${item.completedCount}/${item.minimumCount})`).join("; ")}.</p>
+          </InlineAlert>
+        )}
+        {syncError && (
+          <InlineAlert tone="danger" title="Cloud save needs attention before submitting">
+            <p>Your draft is safely kept in this browser. Clicking Submit will retry saving your workspace first, or you can download a backup copy now.</p>
+          </InlineAlert>
+        )}
         <div className="submission-actions">
-          <span>{wordCount(text)} words · {text.trim().length} characters (150 minimum){progress.complete ? "" : " · complete every required action first"}</span>
-          <button className="primary" disabled={!progress.complete || submitting || readOnly || text.trim().length < 150} onClick={submit}>
+          <span>{wordCount(text)} words · {text.trim().length} / 10,000 characters (150 minimum){progress.complete ? "" : " · complete every required action first"}</span>
+          <button type="button" className="primary" disabled={!progress.complete || submitting || readOnly || text.trim().length < 150} onClick={requestSubmit}>
             {submitting ? "Submitting…" : submission ? "Resubmit assignment" : "Submit assignment"}
           </button>
         </div>
-        <p className="help">Drafts are saved with your workspace. Wait for the cloud save confirmation before closing the page. A draft is not a submission.</p>
-        {message.text && (!message.assignmentId || message.assignmentId === assignment.id) && <p className={`form-message ${message.tone}`} role="status">{message.text}</p>}
+        <p className="help">Drafts are saved automatically in this browser and synced to your Fordham course account. A draft is not a submission until you click {submission ? "Resubmit assignment" : "Submit assignment"}.</p>
+        {message.text && (!message.assignmentId || message.assignmentId === assignment.id) && (
+          <div className="stack">
+            <p className={`form-message ${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>
+            {message.tone === "error" && exportWorkspace && (
+              <div className="button-row">
+                <button type="button" onClick={exportWorkspace}>Download workspace backup</button>
+              </div>
+            )}
+          </div>
+        )}
         {submission?.feedback && submission.status === "graded" && (
           <div className="feedback-card">
-            <strong>Instructor feedback · {submission.score}/100 · graded {formatWhen(submission.graded_at)}</strong>
+            <strong>
+              Instructor feedback · {submission.score}/100
+              {gradedFloorApplied ? " (counts as 80/100 in course grade — 80% lab floor)" : ""}
+              {" "}· graded {formatWhen(submission.graded_at)}
+            </strong>
             <p>{submission.feedback}</p>
           </div>
         )}
+        <ConfirmDialog
+          open={confirmGradedResubmit}
+          title={`Resubmit already-graded ${assignment.id}?`}
+          body={<p>Version {submission?.version} is already graded ({submission?.score}/100). Submitting version {(submission?.version ?? 0) + 1} replaces the current posted grade until your instructor grades the new version. Earlier versions remain on file.</p>}
+          confirmLabel="Resubmit assignment"
+          onConfirm={() => void executeSubmit()}
+          onCancel={() => setConfirmGradedResubmit(false)}
+        />
       </div>
     </Panel>
   );
 }
 
-function ResetPanel({ state, assignment, readOnly, replaceWorkspace, refreshCourseData, setMessage }: Props & {
+function ResetPanel({ state, assignment, readOnly, replaceWorkspace, commitServerState, refreshCourseData, setMessage }: Props & {
   assignment: CourseAssignment;
   setMessage: (message: Message) => void;
 }) {
@@ -407,23 +462,27 @@ function ResetPanel({ state, assignment, readOnly, replaceWorkspace, refreshCour
     setConfirm(false);
     try {
       const next = scopedReset(state, assignment, "learner");
-      replaceWorkspace(next, `Reset ${assignment.id}. Signed notes and other assignments were kept.`);
-      await postJson<{ progress: ProgressRow[] }>("/api/course/reset", { scope: "assignment", assignmentId: assignment.id, workspace: next });
-      await refreshCourseData();
-      setMessage({ text: `${assignment.id} was reset. Earlier evidence for this assignment no longer counts; your submissions are unchanged.`, tone: "success" });
+      const result = await postJson<{ resetAt?: string; progress: ProgressRow[] }>("/api/course/reset", { scope: "assignment", assignmentId: assignment.id, workspace: next });
+      if (commitServerState) {
+        commitServerState(next, result.resetAt ?? null, `Reset ${assignment.id}. Signed notes and other assignments were kept.`);
+      } else {
+        replaceWorkspace(next, `Reset ${assignment.id}. Signed notes and other assignments were kept.`);
+      }
+      await refreshCourseData().catch(() => undefined);
+      setMessage({ text: `${assignment.id} was reset. Earlier evidence for this assignment no longer counts; your submissions are unchanged.`, tone: "success", assignmentId: assignment.id });
     } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : "Reset failed.", tone: "error" });
+      setMessage({ text: error instanceof Error ? error.message : "Reset failed.", tone: "error", assignmentId: assignment.id });
     }
   }
 
   return (
     <Panel title="Reset this assignment only" subtitle="Keeps signed notes, other assignments, and every submission">
-      <p className="help">Use this if you want a clean start on {assignment.id}. Earlier evidence for this assignment stops counting; nothing else changes.</p>
-      <button className="danger-button" disabled={readOnly} onClick={() => setConfirm(true)}>Reset {assignment.id}</button>
+      <p className="help">Use this if you want a clean start on {assignment.id}. Earlier evidence and any unsubmitted draft for this assignment are cleared; submitted versions and other assignments stay untouched.</p>
+      <button type="button" className="danger-button" disabled={readOnly} onClick={() => setConfirm(true)}>Reset {assignment.id}</button>
       <ConfirmDialog
         open={confirm}
         title={`Reset ${assignment.id}?`}
-        body={<p>This clears the work tied to {assignment.shortTitle.toLowerCase()} and records a reset marker. Signed notes, amendments, other assignments, and submitted versions are preserved. Export your evidence first if you want a copy.</p>}
+        body={<p>This clears the work and any unsubmitted written draft tied to {assignment.shortTitle.toLowerCase()} and records a reset marker. Signed notes, amendments, other assignments, and submitted versions are preserved. Export your evidence first if you want a copy.</p>}
         confirmLabel="Reset assignment"
         danger
         onConfirm={resetAssignment}

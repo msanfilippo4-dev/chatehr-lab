@@ -20,15 +20,16 @@ interface Props {
   onReset: () => void;
   onSignOut: () => void;
   onToggleNav: () => void;
+  navOpen?: boolean;
   readOnly: boolean;
   configVersion: number;
 }
 
 export function TopBar(props: Props) {
-  const { name, email, courseRole, role, roles, patients, readOnly, configVersion } = props;
+  const { name, email, courseRole, role, roles, patients, readOnly, configVersion, navOpen = false } = props;
   return (
     <header className="topbar">
-      <button type="button" className="icon-button nav-toggle" aria-label="Show or hide navigation" onClick={props.onToggleNav}>
+      <button type="button" className="icon-button nav-toggle" aria-label="Show or hide navigation" aria-expanded={navOpen} onClick={props.onToggleNav}>
         <Icon name="menu" />
       </button>
       <div className="brand">
@@ -89,9 +90,14 @@ function WorkspaceMenu({ onExport, onImport, onReset, onSignOut, readOnly, confi
 function PatientSearch({ patients, onOpen }: { patients: Patient[]; onOpen: (patientId: string) => void }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const matches = query.trim().length < 2
     ? []
     : patients.filter((patient) => `${patient.name} ${patient.mrn} ${patient.dob}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 6);
+
+  useEffect(() => () => {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+  }, []);
 
   function choose(id: string) {
     onOpen(id);
@@ -111,13 +117,16 @@ function PatientSearch({ patients, onOpen }: { patients: Patient[]; onOpen: (pat
           if (event.key === "Enter" && matches[0]) choose(matches[0].id);
           if (event.key === "Escape") setOpen(false);
         }}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => {
+          if (blurTimer.current) clearTimeout(blurTimer.current);
+          blurTimer.current = setTimeout(() => setOpen(false), 150);
+        }}
       />
       {open && matches.length > 0 && (
         <ul className="search-results" role="listbox" aria-label="Matching patients">
           {matches.map((patient) => (
-            <li key={patient.id} role="option" aria-selected="false">
-              <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => choose(patient.id)}>
+            <li key={patient.id} role="none">
+              <button type="button" role="option" aria-selected="false" onMouseDown={(event) => event.preventDefault()} onClick={() => choose(patient.id)}>
                 <strong>{patient.name}</strong>
                 <span>MRN {patient.mrn} · DOB {patient.dob}</span>
               </button>

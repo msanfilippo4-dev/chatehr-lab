@@ -37,6 +37,8 @@ export function QuizTaker({ week, inProgress, readOnly, onFinished, onStale }: {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const saveSeq = useRef(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -62,21 +64,27 @@ export function QuizTaker({ week, inProgress, readOnly, onFinished, onStale }: {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
     }
+    const seq = ++saveSeq.current;
+    const snapshot = [...answersRef.current];
     setSaveState("saving");
-    try {
+    const job = saveQueue.current.then(async () => {
       const response = await apiFetch<AutosaveResponse>(`/api/quizzes/${week}`, {
         method: "PATCH",
-        body: JSON.stringify({ attempt: inProgress.attempt, answers: answersRef.current }),
+        body: JSON.stringify({ attempt: inProgress.attempt, answers: snapshot }),
       });
       if (response.finalized) {
         onStaleRef.current();
         return;
       }
-      setSaveState("saved");
-      setSavedAt(response.savedAt ?? new Date().toISOString());
-    } catch {
-      setSaveState("error");
-    }
+      if (saveSeq.current === seq) {
+        setSaveState("saved");
+        setSavedAt(response.savedAt ?? new Date().toISOString());
+      }
+    }).catch(() => {
+      if (saveSeq.current === seq) setSaveState("error");
+    });
+    saveQueue.current = job;
+    return job;
   }, [week, inProgress.attempt, readOnly]);
 
   const submit = useCallback(async (automatic: boolean) => {
@@ -85,7 +93,10 @@ export function QuizTaker({ week, inProgress, readOnly, onFinished, onStale }: {
     setSubmitting(true);
     setConfirmOpen(false);
     setMessage(automatic ? "Time is up. Submitting your answers…" : "");
-    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
     try {
       const result = await postJson<SubmitResult>(`/api/quizzes/${week}`, { attempt: inProgress.attempt, answers: answersRef.current });
       onFinishedRef.current(result);

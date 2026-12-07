@@ -77,17 +77,19 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
 
 export function SimpleTable({ heads, rows, caption }: { heads: string[]; rows: (string | ReactNode)[][]; caption?: string }) {
   return (
-    <table>
-      {caption && <caption className="sr-only">{caption}</caption>}
-      <thead>
-        <tr>{heads.map((head) => <th key={head}>{head}</th>)}</tr>
-      </thead>
-      <tbody>
-        {rows.length
-          ? rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)
-          : <tr><td colSpan={heads.length} className="empty">No records.</td></tr>}
-      </tbody>
-    </table>
+    <div className="table-scroll">
+      <table>
+        {caption && <caption className="sr-only">{caption}</caption>}
+        <thead>
+          <tr>{heads.map((head) => <th scope="col" key={head}>{head}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.length
+            ? rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)
+            : <tr><td colSpan={heads.length} className="empty">No records.</td></tr>}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -107,6 +109,7 @@ export function SimulationBadge({ children = "Teaching simulation" }: { children
 
 export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", danger = false, onConfirm, onCancel }: { open: boolean; title: string; body: ReactNode; confirmLabel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -114,27 +117,28 @@ export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", dan
     if (!open && dialog.open) dialog.close();
   }, [open]);
   return (
-    <dialog ref={ref} className="confirm-dialog" onCancel={(event) => { event.preventDefault(); onCancel(); }} aria-labelledby="confirm-title">
+    <dialog ref={ref} className="confirm-dialog" onCancel={(event) => { event.preventDefault(); onCancel(); }} aria-labelledby={titleId}>
       <form method="dialog" onSubmit={(event) => { event.preventDefault(); onConfirm(); }}>
-        <h2 id="confirm-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <div className="confirm-body">{body}</div>
         <div className="button-row">
-          <button type="button" onClick={onCancel}>Cancel</button>
-          <button type="submit" className={danger ? "danger-button" : "primary"} autoFocus>{confirmLabel}</button>
+          <button type="button" onClick={onCancel} autoFocus={danger}>Cancel</button>
+          <button type="submit" className={danger ? "danger-button" : "primary"} autoFocus={!danger}>{confirmLabel}</button>
         </div>
       </form>
     </dialog>
   );
 }
 
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+export function Field({ label, children, hint, className = "" }: { label: string; children: ReactNode; hint?: string; className?: string }) {
   const id = useId();
+  const fieldClass = className ? `field ${className}` : "field";
   const only = Children.count(children) === 1 ? Children.toArray(children)[0] : null;
   if (isValidElement(only)) {
     const control = only as ReactElement<{ id?: string }>;
     const controlId = control.props.id ?? id;
     return (
-      <div className="field">
+      <div className={fieldClass}>
         <label htmlFor={controlId}>{label}</label>
         {cloneElement(control, { id: controlId })}
         {hint && <small className="help">{hint}</small>}
@@ -142,7 +146,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     );
   }
   return (
-    <label className="field">
+    <label className={fieldClass}>
       <span>{label}</span>
       {children}
       {hint && <small className="help">{hint}</small>}

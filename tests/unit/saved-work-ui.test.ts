@@ -129,7 +129,7 @@ describe("assignment receipts and drafts", () => {
     const assignment = defaultAssignments.find((item) => item.id === "FORDMS-A2")!;
     state.audit = assignment.requirements.flatMap((requirement, index) => Array.from({ length: requirement.minimumCount }, (_, item) => ({
       id: `test-${index}-${item}`, timestamp: meta.at, actor: meta.actor, action: requirement.action,
-      detail: requirement.detailMatch ?? "Completed for this test", context: `${requirement.contextMatch ?? ""}test-${index}-${item}`, provenance: "earned" as const,
+      detail: "Completed for this test", context: `${requirement.contextMatch ?? ""}test-${index}-${item}`, provenance: "earned" as const,
     })));
     state.assignmentDrafts = { "FORDMS-A2": "This saved analysis supports the required workflow and explains the evidence, the recommended correction, the medication decision, and how the result follow-up closes the loop." };
     mocks.post.mockResolvedValue({ version: 1, late: false, importedUnits: 0 });

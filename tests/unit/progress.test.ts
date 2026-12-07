@@ -62,6 +62,34 @@ describe("computeProgress", () => {
     expect(result.hasImportedEvidence).toBe(true);
   });
 
+  it("does not penalize earnedUnits when earned items alone satisfy a requirement alongside an imported item", () => {
+    const events = [
+      event({ id: "imp", action: ACTION.UPDATE_IMPLEMENTATION_READINESS, context: "IMP-01", provenance: "imported", timestamp: "2026-10-01T10:00:00.000Z" }),
+      event({ id: "e1", action: ACTION.UPDATE_IMPLEMENTATION_READINESS, context: "IMP-02", provenance: "earned", timestamp: "2026-10-02T10:00:00.000Z" }),
+      event({ id: "e2", action: ACTION.UPDATE_IMPLEMENTATION_READINESS, context: "IMP-03", provenance: "earned", timestamp: "2026-10-02T11:00:00.000Z" }),
+      event({ id: "e3", action: ACTION.UPDATE_IMPLEMENTATION_READINESS, context: "IMP-04", provenance: "earned", timestamp: "2026-10-02T12:00:00.000Z" }),
+    ];
+    const result = computeProgress(a4, events);
+    const req = result.requirements.find((r) => r.action === ACTION.UPDATE_IMPLEMENTATION_READINESS)!;
+    expect(req.completedCount).toBe(3);
+    expect(req.evidenceEventIds).toEqual(["e1", "e2", "e3"]);
+    expect(result.earnedUnits).toBe(3);
+    expect(result.importedUnits).toBe(0);
+    expect(result.hasImportedEvidence).toBe(false);
+  });
+
+  it("records the latest earned correction for the same entity", () => {
+    const events = [
+      event({ id: "first", action: ACTION.RESOLVE_IDENTITY_REVIEW, context: "MPI-001", detail: "Initial wrong decision", timestamp: "2026-10-01T10:00:00.000Z" }),
+      event({ id: "fixed", action: ACTION.RESOLVE_IDENTITY_REVIEW, context: "MPI-001", detail: "Corrected decision", timestamp: "2026-10-01T11:00:00.000Z" }),
+    ];
+    const result = computeProgress(a1, events);
+    const req = result.requirements.find((r) => r.action === ACTION.RESOLVE_IDENTITY_REVIEW)!;
+    expect(req.completedCount).toBe(1);
+    expect(req.evidenceEventIds).toEqual(["fixed"]);
+    expect(req.latestEvidence?.detail).toBe("Corrected decision");
+  });
+
   it("ignores events before a reset cutoff", () => {
     const events = [event({ action: ACTION.OPEN_CHART, patientId: "PT-001", timestamp: "2026-10-01T00:00:00.000Z" })];
     expect(computeProgress(a1, events, { resetCutoff: "2026-10-02T00:00:00.000Z" }).completedUnits).toBe(0);

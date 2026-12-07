@@ -38,7 +38,7 @@ export default async function LabSolutions({ searchParams }: { searchParams: Pro
   const staff = user.role === "instructor" || user.role === "admin";
   const preview = staff && (await searchParams).view === "student";
   const exact = staff ? !preview : await hasA4Receipt(user.email);
-  return <main className="final-main"><OpenLinkedSolution /><nav aria-label="Course navigation"><Link href="/">Practice EHR</Link><Link href="/slides?slide=11">Lab walkthrough slides</Link><Link href="/ehrgo">EHR Go materials</Link><Link href="/peer-feedback">Project feedback</Link></nav>
+  return <main className="final-main"><OpenLinkedSolution /><nav aria-label="Course navigation"><Link href="/">Practice EHR</Link><Link href="/slides?slide=3">Lab walkthrough slides</Link><Link href="/ehrgo">EHR Go materials</Link><Link href="/peer-feedback">Project feedback</Link></nav>
     <p className="materials-kicker">FordMS · HINF 6105</p><h1>Worked lab solutions</h1>
     <p>Compare one decision with your own. Which chart detail changed your action, and how could another person verify the result?</p>
     {staff && <p><Link href={preview ? "/lab-solutions" : "/lab-solutions?view=student"}>{preview ? "Return to instructor view" : "Preview a student who has not submitted A4"}</Link></p>}

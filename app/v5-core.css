@@ -3,6 +3,10 @@
 .guide-panel .panel-head p { max-width: none; }
 .assignments-view .assignment-layout { grid-template-columns: 320px minmax(0, 1fr); }
 .assignments-view aside .panel { position: sticky; top: 72px; }
+@media (max-width: 1050px) {
+  .assignments-view .assignment-layout { grid-template-columns: 1fr; }
+  .assignments-view aside .panel { position: static; }
+}
 .text-link { color: var(--blue); font-weight: 600; text-decoration: none; }
 .text-link:hover { text-decoration: underline; }
 .small-link { display: block; font-size: 12px; margin-top: 4px; }
@@ -14,7 +18,7 @@ tr.row-critical td:first-child { box-shadow: inset 3px 0 0 var(--red); }
 .note-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
 .timeline article.confidential-note { border-left-color: var(--red); background: #fffafa; }
 .cosign-pending { color: var(--amber); font-weight: 600; font-size: 12px; }
-.panel-pad { padding: 4px 20px 0; }
+.panel-pad { padding: 4px 0 0; }
 .chart-help { margin-left: 20px; margin-right: 20px; }
 .copy-verify { margin: 8px 20px 0; }
 .facts dd.danger-text { font-weight: 600; }

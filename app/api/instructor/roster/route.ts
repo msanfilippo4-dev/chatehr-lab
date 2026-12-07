@@ -38,7 +38,15 @@ export async function POST(request: Request) {
     if (body.section !== undefined) update.section = body.section;
     if (body.notes !== undefined) update.notes = body.notes;
     if (!Object.keys(update).length) throw new ApiError(400, "Nothing to update.", "VALIDATION");
-    const { data, error } = await admin.from("ehr_course_users").upsert({ email, name: email.split("@")[0], ...update }, { onConflict: "email" }).select("email,name,role,enrollment_status,first_name,last_name,blackboard_username,section,notes").maybeSingle();
+    const { data: existing, error: readError } = await admin
+      .from("ehr_course_users")
+      .select("name,first_name,last_name")
+      .eq("email", email)
+      .maybeSingle();
+    if (readError) throw readError;
+    const derivedName = [body.firstName ?? existing?.first_name, body.lastName ?? existing?.last_name].filter(Boolean).join(" ").trim();
+    const name = existing?.name || derivedName || email.split("@")[0];
+    const { data, error } = await admin.from("ehr_course_users").upsert({ email, name, ...update }, { onConflict: "email" }).select("email,name,role,enrollment_status,first_name,last_name,blackboard_username,section,notes").maybeSingle();
     if (error) throw error;
     await logAdminEvent(admin, actor.email, "roster_updated", "user", email, update);
     const current = await getCourseUser(email);

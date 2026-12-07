@@ -45,6 +45,14 @@ describe("Final class evidence", () => {
     await expect(setFinalClassMark("one", "a4-email", true)).rejects.toThrow("FORBIDDEN");
     expect(teams).not.toHaveBeenCalled(); expect(files.size).toBe(0);
   });
+  it("persists optional channel and note metadata for Q&A tracking", async () => {
+    await setFinalClassMark("one", "asked", true, { channel: "zoom", note: "Asked about amended echo" });
+    await setFinalClassMark("one", "answered", true, { channel: "room", note: "Walked through fallback queue" });
+    const rows = await instructorRows(["asked", "answered"]);
+    expect(rows[0].values).toEqual({ asked: true, answered: true });
+    expect(rows[0].details.asked).toMatchObject({ checked: true, channel: "zoom", note: "Asked about amended echo" });
+    expect(rows[0].details.answered).toMatchObject({ checked: true, channel: "room", note: "Walked through fallback queue" });
+  });
   it("unlocks only the submitting student's A4, including an accepted email", async () => {
     receipts.add(members[0].email + "/FORDMS-A4"); receipts.add(members[1].email + "/FORDMS-A3");
     expect(await hasA4Receipt(members[0].email)).toBe(true);

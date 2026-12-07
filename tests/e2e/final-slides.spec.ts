@@ -7,11 +7,11 @@ test("the lab walkthrough link still works after choosing another slide", async 
   const jump = page.getByRole("link", { name: "Jump to the lab walkthrough" });
   const slideNumber = page.getByRole("combobox", { name: "Slide number" });
   await jump.click();
-  await expect(slideNumber).toHaveValue("11");
-  await slideNumber.selectOption("15");
-  await expect(page.getByText("How often did two AI checkers flag the same work?", { exact: true })).toBeVisible();
+  await expect(slideNumber).toHaveValue("3");
+  await slideNumber.selectOption("7");
+  await expect(page.getByText("AI check across our 21 written labs", { exact: true })).toBeVisible();
   await jump.click();
-  await expect(slideNumber).toHaveValue("11");
-  await expect(page.getByText("A1 · Would you link these two charts?", { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/slides\?slide=11$/);
+  await expect(slideNumber).toHaveValue("3");
+  await expect(page.getByText("Lab A1 · Don't guess on patient identity", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/slides\?slide=3$/);
 });

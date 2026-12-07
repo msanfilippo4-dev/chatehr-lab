@@ -23,7 +23,10 @@ function evaluateAlerts(config: CourseConfig, name: string, type: Order["type"],
     }
     if (!pattern.test(name)) continue;
     if (rule.kind === "allergy") {
-      const allergen = rule.allergenPattern ? new RegExp(rule.allergenPattern, "i") : null;
+      let allergen: RegExp | null = null;
+      if (rule.allergenPattern) {
+        try { allergen = new RegExp(rule.allergenPattern, "i"); } catch { continue; }
+      }
       if (type === "Medication" && allergen && patient.allergies.some((item) => allergen.test(item.allergen))) {
         const documented = patient.allergies.map((item) => `${item.allergen}${item.reaction ? ` (${item.reaction}, ${item.severity})` : ""}`).join("; ");
         fired.push({ rule, text: `${rule.message} Documented: ${documented}.` });
@@ -77,22 +80,25 @@ function OrderList({ patient, dispatch, makeId, readOnly, existing }: ViewProps 
                 {order.acknowledgedAt && <small>Acknowledged {new Date(order.acknowledgedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small>}
               </td>
               <td>{order.result ?? "—"}</td>
-              <td className="button-row">
-                {order.status === "Final" && !order.acknowledgedAt && (
-                  <button disabled={readOnly} onClick={() => dispatch({ type: "acknowledgeResult", orderId: order.id })}>Acknowledge</button>
-                )}
-                {order.status === "Final" && (
-                  <button
-                    disabled={readOnly}
-                    onClick={() => dispatch({
-                      type: "reviewResult",
-                      orderId: order.id,
-                      task: { id: makeId("TASK"), patientId: patient.id, title: `Follow up ${order.name}: ${order.result ?? "order"}`, due: SIMULATION_DATE, complete: false, owner: taskOwner },
-                    })}
-                  >
-                    Create follow-up
-                  </button>
-                )}
+              <td>
+                <div className="button-row">
+                  {order.status === "Final" && !order.acknowledgedAt && (
+                    <button type="button" disabled={readOnly} onClick={() => dispatch({ type: "acknowledgeResult", orderId: order.id })}>Acknowledge</button>
+                  )}
+                  {order.status === "Final" && (
+                    <button
+                      type="button"
+                      disabled={readOnly}
+                      onClick={() => dispatch({
+                        type: "reviewResult",
+                        orderId: order.id,
+                        task: { id: makeId("TASK"), patientId: patient.id, title: `Follow up ${order.name}: ${order.result ?? "order"}`, due: SIMULATION_DATE, complete: false, owner: taskOwner },
+                      })}
+                    >
+                      Create follow-up
+                    </button>
+                  )}
+                </div>
               </td>
             </tr>
           ))}

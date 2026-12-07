@@ -5,8 +5,10 @@ import { saveVote } from "@/lib/server/spring-poll";
 import { readBallot } from "@/lib/spring-poll";
 
 export async function submitVote(_previous: string, form: FormData) {
-  const user = await requireCourseUser();
-  if (user.role !== "student") throw new Error("Student sign-in required.");
+  let user;
+  try { user = await requireCourseUser(); }
+  catch { return "Your session expired. Open FordMS in a new tab to sign in again, then click Save my vote here."; }
+  if (user.role !== "student") return "Student sign-in is required to vote.";
   let vote;
   try { vote = readBallot(form); }
   catch { return "Choose dates you can attend or select “None of these Fridays work for me.”"; }

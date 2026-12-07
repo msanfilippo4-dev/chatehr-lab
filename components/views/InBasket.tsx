@@ -183,7 +183,7 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
       )}
       {item.status === "Done"
         ? <DoneSummary item={item} />
-        : <ActionForm item={item} patientName={name} dispatch={dispatch} makeId={makeId} readOnly={readOnly} onPin={onPin} />}
+        : <ActionForm item={item} state={state} patientName={name} dispatch={dispatch} makeId={makeId} readOnly={readOnly} onPin={onPin} />}
       {item.kind === "AI draft reply"
         ? <Tip>The clinician who clicks Send owns the reply. Compare every sentence with the patient&apos;s message and chart; a fluent draft is not a checked draft.</Tip>
         : item.kind === "Result"
@@ -257,20 +257,29 @@ function defaultTaskText(item: InBasketItem, patientName: string) {
   return `Follow up ${item.result?.name ?? "result"} with ${patientName}`;
 }
 
-function ActionForm({ item, patientName, dispatch, makeId, readOnly, onPin }: { item: InBasketItem; patientName: string; onPin: () => void } & Pick<ViewProps, "dispatch" | "makeId" | "readOnly">) {
+function ActionForm({ item, state, patientName, dispatch, makeId, readOnly, onPin }: { item: InBasketItem; patientName: string; onPin: () => void } & Pick<ViewProps, "state" | "dispatch" | "makeId" | "readOnly">) {
   const outcomes = INBASKET_OUTCOMES[item.kind];
   const isAi = item.kind === "AI draft reply";
-  const [outcome, setOutcome] = useState(outcomes[0]);
-  const [owner, setOwner] = useState(TASK_OWNERS[0]);
-  const [due, setDue] = useState(SIMULATION_DATE);
-  const [taskText, setTaskText] = useState(defaultTaskText(item, patientName));
-  const [reply, setReply] = useState(isAi ? item.aiDraft?.text ?? "" : "");
-  const [issues, setIssues] = useState<string[]>([]);
+  const savedDraft = state.inBasketDrafts?.[item.id];
+  const outcome = savedDraft?.outcome ?? outcomes[0];
+  const owner = savedDraft?.owner ?? TASK_OWNERS[0];
+  const due = savedDraft?.due ?? SIMULATION_DATE;
+  const taskText = savedDraft?.taskText ?? defaultTaskText(item, patientName);
+  const reply = savedDraft?.reply ?? (isAi ? item.aiDraft?.text ?? "" : "");
+  const issues = savedDraft?.issues ?? [];
   const [error, setError] = useState("");
   const withTask = item.kind === "Result" && /follow-up/i.test(outcome);
 
+  function updateDraft(changes: Partial<NonNullable<EHRState["inBasketDrafts"]>[string]>) {
+    dispatch({
+      type: "draftInBasket",
+      itemId: item.id,
+      draft: { outcome, reply, issues, owner, due, taskText, ...changes },
+    });
+  }
+
   function toggleIssue(issue: string, on: boolean) {
-    setIssues((current) => (on ? [...current, issue] : current.filter((row) => row !== issue)));
+    updateDraft({ issues: on ? [...issues, issue] : issues.filter((row) => row !== issue) });
   }
 
   function complete() {
@@ -324,7 +333,7 @@ function ActionForm({ item, patientName, dispatch, makeId, readOnly, onPin }: { 
       <div className="form-stack">
         <label>
           {isAi ? "Decision" : "Action"}
-          <select aria-label={isAi ? "Decision" : "Action"} value={outcome} onChange={(event) => setOutcome(event.target.value)} disabled={readOnly}>
+          <select aria-label={isAi ? "Decision" : "Action"} value={outcome} onChange={(event) => updateDraft({ outcome: event.target.value })} disabled={readOnly}>
             {outcomes.map((option) => <option key={option}>{option}</option>)}
           </select>
         </label>
@@ -332,30 +341,30 @@ function ActionForm({ item, patientName, dispatch, makeId, readOnly, onPin }: { 
           <div className="ib-task-grid">
             <label>
               Task owner
-              <select aria-label="Task owner" value={owner} onChange={(event) => setOwner(event.target.value)} disabled={readOnly}>
+              <select aria-label="Task owner" value={owner} onChange={(event) => updateDraft({ owner: event.target.value })} disabled={readOnly}>
                 {TASK_OWNERS.map((option) => <option key={option}>{option}</option>)}
               </select>
             </label>
             <label>
               Due date
-              <input type="date" aria-label="Task due date" value={due} onChange={(event) => setDue(event.target.value)} disabled={readOnly} />
+              <input type="date" aria-label="Task due date" value={due} onChange={(event) => updateDraft({ due: event.target.value })} disabled={readOnly} />
             </label>
             <label className="wide">
               Task
-              <input aria-label="Task description" value={taskText} onChange={(event) => setTaskText(event.target.value)} disabled={readOnly} />
+              <input aria-label="Task description" value={taskText} onChange={(event) => updateDraft({ taskText: event.target.value })} disabled={readOnly} />
             </label>
           </div>
         )}
         {item.kind === "Advice request" && (
           <label>
             Reply
-            <textarea aria-label="Reply to patient" rows={4} value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Plain-language reply; say who will follow up and when." disabled={readOnly} />
+            <textarea aria-label="Reply to patient" rows={4} value={reply} onChange={(event) => updateDraft({ reply: event.target.value })} placeholder="Plain-language reply; say who will follow up and when." disabled={readOnly} />
           </label>
         )}
         {isAi && (
           <label>
             Reply text
-            <textarea aria-label="Reply text" rows={5} value={reply} onChange={(event) => setReply(event.target.value)} disabled={readOnly || outcome === "Send as drafted" || outcome === "Discard and route to clinician"} />
+            <textarea aria-label="Reply text" rows={5} value={reply} onChange={(event) => updateDraft({ reply: event.target.value })} disabled={readOnly || outcome === "Send as drafted" || outcome === "Discard and route to clinician"} />
             {outcome === "Send as drafted" && <small className="help">The draft will be sent exactly as written.</small>}
           </label>
         )}

@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     const effective = await loadEffectiveAssignments(admin);
     const assignment = effective.assignments.find((item) => item.id === body.assignmentId);
     if (!assignment) throw new ApiError(400, "Unknown assignment.", "VALIDATION");
-    const result = await applyRubricGrade(admin, { email, assignment, rubric: body.rubric, score: body.score, feedback: body.feedback, finalize: body.finalize, actor: instructor.email });
+    const result = await applyRubricGrade(admin, { email, assignment, version: body.version, rubric: body.rubric, score: body.score, feedback: body.feedback, finalize: body.finalize, actor: instructor.email });
     return ok(result);
   } catch (error) {
     return apiError(error);

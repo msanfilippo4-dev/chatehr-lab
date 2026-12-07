@@ -1,0 +1,17 @@
+.career-guide { max-width: 1080px; padding-bottom: 5rem; }
+.career-guide section { margin-top: 2.5rem; scroll-margin-top: 1rem; }
+.career-guide .materials-kicker { margin: 2rem 0 .4rem; }
+.career-guide h2 { margin: 0 0 .65rem; }
+.career-guide p { max-width: 80ch; line-height: 1.55; }
+.career-guide a { color: #861539; text-underline-offset: .16em; }
+.career-scroll { overflow-x: auto; }
+.career-guide table { width: 100%; border-collapse: collapse; }
+.career-guide caption { padding: .8rem 0; text-align: left; font-weight: 650; }
+.career-guide th, .career-guide td { padding: .65rem .8rem; text-align: left; vertical-align: top; border-bottom: 1px solid #dbe0e6; }
+.career-guide thead { background: #20364d; color: white; }
+.career-guide tbody tr:nth-child(even) { background: #f2f4f7; }
+.career-guide small { display: block; font-weight: 400; margin-top: .25rem; }
+.career-search { display: flex; align-items: end; flex-wrap: wrap; gap: .8rem; margin: 1rem 0; }
+.career-search label { display: grid; gap: .3rem; font-weight: 600; }
+.career-search input, .career-search select, .career-search button { font: inherit; padding: .45rem .65rem; border: 1px solid #aab3bd; border-radius: .3rem; }
+.career-search button { background: #861539; color: white; border-color: #861539; cursor: pointer; }

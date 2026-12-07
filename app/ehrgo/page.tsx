@@ -38,10 +38,11 @@ export default async function EhrgoMaterialsPage() {
           <Link href="/quizzes">Quizzes</Link>
           <Link href="/lab-solutions">Worked lab solutions</Link>
           <Link href="/ehrgo" aria-current="page">EHR Go materials</Link>
+          <Link href="/grades">Grades</Link>
         </nav>
       </header>
 
-      <main id="main" className="materials-main">
+      <main id="main" tabIndex={-1} className="materials-main">
         <div className="materials-heading">
           <p className="materials-kicker">Course resources</p>
           <h1>EHR Go materials</h1>

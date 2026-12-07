@@ -1,8 +1,9 @@
 /* Admin configuration console */
 .admin-shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; }
 .admin-nav { display: flex; flex-direction: column; gap: 4px; }
-.admin-nav button { text-align: left; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; }
-.admin-nav button.active { background: var(--fordham-blush); border-color: #e7c9d3; color: var(--fordham-maroon); font-weight: 700; }
+.admin-nav button { text-align: left; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--body); }
+.admin-nav button:hover:not(:disabled) { background: #eaecf1; color: var(--ink); border-color: transparent; }
+.admin-nav button.active { background: var(--fordham-blush); border-color: var(--fordham-maroon); color: var(--fordham-maroon-dark); font-weight: 700; }
 .admin-nav button.dirty::after { content: " •"; color: var(--amber); }
 .admin-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .admin-toolbar .spacer { flex: 1; }

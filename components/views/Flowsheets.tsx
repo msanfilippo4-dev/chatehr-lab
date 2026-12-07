@@ -195,26 +195,26 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
           </div>
           <p className="help">Simulated time {SIM_CLOCK}. Values from the bedside monitor still need your review before filing.</p>
           <div className="flow-fields">
-            <NumberField label="Temperature (°C)" value={form.temp} step="0.1" onChange={(temp) => setForm({ ...form, temp })} />
-            <NumberField label="Heart rate" value={form.hr} onChange={(hr) => setForm({ ...form, hr })} />
-            <NumberField label="Systolic BP" value={form.sbp} onChange={(sbp) => setForm({ ...form, sbp })} />
-            <NumberField label="Diastolic BP" value={form.dbp} onChange={(dbp) => setForm({ ...form, dbp })} />
-            <NumberField label="Respiratory rate" value={form.rr} onChange={(rr) => setForm({ ...form, rr })} />
-            <NumberField label="SpO2 (%)" value={form.spo2} onChange={(spo2) => setForm({ ...form, spo2 })} />
+            <NumberField label="Temperature (°C)" value={form.temp} step="0.1" disabled={readOnly} onChange={(temp) => setForm({ ...form, temp })} />
+            <NumberField label="Heart rate" value={form.hr} disabled={readOnly} onChange={(hr) => setForm({ ...form, hr })} />
+            <NumberField label="Systolic BP" value={form.sbp} disabled={readOnly} onChange={(sbp) => setForm({ ...form, sbp })} />
+            <NumberField label="Diastolic BP" value={form.dbp} disabled={readOnly} onChange={(dbp) => setForm({ ...form, dbp })} />
+            <NumberField label="Respiratory rate" value={form.rr} disabled={readOnly} onChange={(rr) => setForm({ ...form, rr })} />
+            <NumberField label="SpO2 (%)" value={form.spo2} disabled={readOnly} onChange={(spo2) => setForm({ ...form, spo2 })} />
             <label className="field">
               <span>Consciousness</span>
-              <select aria-label="Consciousness" value={form.consciousness} onChange={(event) => setForm({ ...form, consciousness: event.target.value as Consciousness | "" })}>
+              <select aria-label="Consciousness" value={form.consciousness} disabled={readOnly} onChange={(event) => setForm({ ...form, consciousness: event.target.value as Consciousness | "" })}>
                 <option value="">Choose</option>
                 {CONSCIOUSNESS.map((item) => <option key={item}>{item}</option>)}
               </select>
             </label>
-            <NumberField label="Pain (0–10)" value={form.pain} onChange={(pain) => setForm({ ...form, pain })} />
-            <NumberField label="Intake (mL)" value={form.intake} onChange={(intake) => setForm({ ...form, intake })} />
-            <NumberField label="Output (mL)" value={form.output} onChange={(output) => setForm({ ...form, output })} />
+            <NumberField label="Pain (0–10)" value={form.pain} disabled={readOnly} onChange={(pain) => setForm({ ...form, pain })} />
+            <NumberField label="Intake (mL)" value={form.intake} disabled={readOnly} onChange={(intake) => setForm({ ...form, intake })} />
+            <NumberField label="Output (mL)" value={form.output} disabled={readOnly} onChange={(output) => setForm({ ...form, output })} />
           </div>
           <div className="flow-checks">
-            <label><input type="checkbox" checked={form.onOxygen} onChange={(event) => setForm({ ...form, onOxygen: event.target.checked })} /> On supplemental oxygen</label>
-            <label><input type="checkbox" checked={form.fallRiskReassessed} onChange={(event) => setForm({ ...form, fallRiskReassessed: event.target.checked })} /> Fall risk reassessed</label>
+            <label><input type="checkbox" checked={form.onOxygen} disabled={readOnly} onChange={(event) => setForm({ ...form, onOxygen: event.target.checked })} /> On supplemental oxygen</label>
+            <label><input type="checkbox" checked={form.fallRiskReassessed} disabled={readOnly} onChange={(event) => setForm({ ...form, fallRiskReassessed: event.target.checked })} /> Fall risk reassessed</label>
           </div>
           <div className="button-row">
             <button type="submit" className="primary" disabled={readOnly}>File vitals</button>
@@ -238,11 +238,11 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
   );
 }
 
-function NumberField({ label, value, onChange, step = "1" }: { label: string; value: string; onChange: (value: string) => void; step?: string }) {
+function NumberField({ label, value, onChange, step = "1", disabled = false }: { label: string; value: string; onChange: (value: string) => void; step?: string; disabled?: boolean }) {
   return (
     <label className="field">
       <span>{label}</span>
-      <input type="number" inputMode="decimal" step={step} aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />
+      <input type="number" inputMode="decimal" step={step} aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
 }

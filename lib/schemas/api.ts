@@ -2,16 +2,16 @@ import { z } from "zod";
 import { CourseConfigSchema } from "../config/schema";
 
 export const AuditEventSchema = z.object({
-  id: z.string().min(1).max(64),
+  id: z.string().min(1).transform((value) => value.slice(0, 64)),
   timestamp: z.string().min(10).max(40),
-  actor: z.string().max(80).default(""),
-  action: z.string().min(1).max(80),
-  patientId: z.string().max(40).optional().nullable(),
+  actor: z.string().default("").transform((value) => value.slice(0, 80)),
+  action: z.string().min(1).transform((value) => value.slice(0, 80)),
+  patientId: z.string().transform((value) => value.slice(0, 40)).optional().nullable(),
   // Workspace requests already have a total size limit. Audit entries can contain the full go-live rationale.
   detail: z.string().default(""),
-  context: z.string().max(200).optional().nullable(),
+  context: z.string().transform((value) => value.slice(0, 200)).optional().nullable(),
   provenance: z.enum(["earned", "imported"]).optional(),
-  actorRole: z.string().max(40).optional(),
+  actorRole: z.string().transform((value) => value.slice(0, 40)).optional(),
 });
 
 /** Loose shape check for the workspace envelope; the full document is stored as JSON. */
@@ -26,7 +26,7 @@ export const SyncBodySchema = z.object({ workspace: WorkspaceEnvelopeSchema });
 
 export const SubmitBodySchema = z.object({
   assignmentId: z.string().regex(/^FORDMS-A\d$/),
-  reflection: z.string().trim().min(150, "The written analysis must contain at least 150 characters.").max(5000),
+  reflection: z.string().trim().min(150, "The written analysis must contain at least 150 characters.").max(10000, "The written analysis must be 10,000 characters or fewer."),
 });
 
 export const ResetBodySchema = z.object({

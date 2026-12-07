@@ -29,19 +29,34 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
     [state.aiReviews],
   );
   const latestSaved = previous.find((review) => review.draftId === AI_DRAFT_ID && review.classifications?.length);
-  const [classes, setClasses] = useState<ClassMap>(() => Object.fromEntries((latestSaved?.classifications ?? []).map((item) => [item.sentenceId, item])));
+  const savedClasses = useMemo<ClassMap>(
+    () => Object.fromEntries((latestSaved?.classifications ?? []).map((item) => [item.sentenceId, item])),
+    [latestSaved],
+  );
+  const classes = state.aiReviewDraft?.classifications ?? savedClasses;
+  const disposition = state.aiReviewDraft?.disposition ?? "";
+  const note = state.aiReviewDraft?.note ?? "";
   const [selectedId, setSelectedId] = useState(AI_DRAFT_SENTENCES[0].id);
-  const [disposition, setDisposition] = useState("");
-  const [note, setNote] = useState("");
   const [message, setMessage] = useState<{ text: string; tone: "success" | "error" } | null>(null);
 
   const count = Object.keys(classes).length;
   const total = AI_DRAFT_SENTENCES.length;
   const flagged = Object.values(classes).filter((item) => item.label !== "Supported");
 
+  function updateDraft(changes: Partial<NonNullable<ViewProps["state"]["aiReviewDraft"]>>) {
+    dispatch({
+      type: "draftAIReview",
+      draft: {
+        classifications: changes.classifications ?? classes,
+        disposition: changes.disposition ?? disposition,
+        note: changes.note ?? note,
+      },
+    });
+  }
+
   function saveClassification(item: SentenceClassification) {
     const next = { ...classes, [item.sentenceId]: item };
-    setClasses(next);
+    updateDraft({ classifications: next });
     const nextOpen = AI_DRAFT_SENTENCES.find((sentence) => !next[sentence.id]);
     if (nextOpen) setSelectedId(nextOpen.id);
   }
@@ -95,7 +110,7 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
         <SourceCard />
         <section className="card ai-draft-card">
           <div className="ai-draft-head">
-            <h3>AI draft · visit summary · unsigned</h3>
+            <h2>AI draft · visit summary · unsigned</h2>
             <span className="ai-counter" aria-live="polite">{count} of {total} classified</span>
           </div>
           <p className="help">Liu Huang · MRN 6105100 · generated from the 9/21 encounter. Click a sentence to classify it.</p>
@@ -134,19 +149,20 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
           onSave={saveClassification}
         />
         <section className="card">
-          <h3>Finish the review</h3>
+          <h2>Finish the review</h2>
           <LabelSummary classes={classes} />
           <label className="field ticket-field">
             <span>Disposition</span>
-            <select aria-label="Disposition" value={disposition} onChange={(event) => setDisposition(event.target.value)} disabled={readOnly}>
+            <select aria-label="Disposition" value={disposition} onChange={(event) => updateDraft({ disposition: event.target.value })} disabled={readOnly}>
               <option value="">Choose a disposition</option>
               {AI_REVIEW_DISPOSITIONS.map((item) => <option key={item}>{item}</option>)}
             </select>
           </label>
           <label className="field ticket-field">
             <span>Reviewer note</span>
-            <textarea aria-label="Reviewer note" rows={4} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Name the most serious error, the source that proves it, and what the redraft must fix." disabled={readOnly} />
+            <textarea aria-label="Reviewer note" rows={4} value={note} onChange={(event) => updateDraft({ note: event.target.value })} placeholder="Name the most serious error, the source that proves it, and what the redraft must fix." disabled={readOnly} />
           </label>
+          <p className="help">Your sentence classifications and notes auto-save as you work.</p>
           <div className="button-row">
             <button type="button" className="primary" onClick={finish} disabled={readOnly || count < total}>Finish review</button>
           </div>
@@ -162,7 +178,7 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
 function SourceCard() {
   return (
     <section className="card source-card">
-      <h3>Source encounter evidence</h3>
+      <h2>Source encounter evidence</h2>
       <p className="help">Dr. Lin Chen · Internal Medicine · 9/21/2026 · in-person follow-up</p>
       <ol className="source-lines">
         {AI_SOURCE_LINES.map((line) => (
@@ -203,7 +219,7 @@ function ClassificationEditor({ sentenceId, number, text, current, readOnly, onS
 
   return (
     <section className="card classify-card">
-      <h3>Classify sentence {number} <span className="sentence-num">{sentenceId}</span></h3>
+      <h2>Classify sentence {number} <span className="sentence-num">{sentenceId}</span></h2>
       <blockquote className="classify-quote">{text}</blockquote>
       <fieldset className="classify-options" disabled={readOnly}>
         <legend>Classification</legend>
@@ -257,7 +273,7 @@ function PreviousReviews({ reviews }: { reviews: ViewProps["state"]["aiReviews"]
   if (!reviews.length) return <p className="help">No reviews recorded yet.</p>;
   return (
     <div className="previous-reviews">
-      <h4>Recorded reviews</h4>
+      <h3>Recorded reviews</h3>
       <ul>
         {reviews.slice(0, 5).map((review) => (
           <li key={review.id}>
@@ -273,7 +289,7 @@ function PreviousReviews({ reviews }: { reviews: ViewProps["state"]["aiReviews"]
 function ReviewStandard() {
   return (
     <section className="card review-standard">
-      <h3>Review standard</h3>
+      <h2>Review standard</h2>
       <ol>
         <li>Read the source first, then the draft. A fluent sentence is not evidence.</li>
         <li>Check laterality, timing, and mechanism of injury against the history.</li>
