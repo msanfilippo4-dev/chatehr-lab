@@ -86,6 +86,7 @@ export function Assignments(props: Props) {
               onSelect={(id) => { setActive(id); setMessage({ text: "", tone: "success" }); }}
             />
             <div className="assignment-summary">
+              <p><a href="/lab-solutions">Worked lab solutions</a></p>
               <strong>Course record</strong>
               <p>Your audit events, progress, submissions, scores, and feedback are saved under your Fordham email. Progress is recalculated on the server after every save.</p>
               <div className="button-row"><button onClick={props.exportLearnerReport}>Download learner report</button></div>

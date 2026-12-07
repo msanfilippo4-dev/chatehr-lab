@@ -36,6 +36,7 @@ export default async function EhrgoMaterialsPage() {
         <nav className="materials-nav" aria-label="Course navigation">
           <Link href="/">Practice EHR</Link>
           <Link href="/quizzes">Quizzes</Link>
+          <Link href="/lab-solutions">Worked lab solutions</Link>
           <Link href="/ehrgo" aria-current="page">EHR Go materials</Link>
         </nav>
       </header>

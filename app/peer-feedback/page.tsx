@@ -45,6 +45,7 @@ async function FacultyResults({ teams }: { teams: Awaited<ReturnType<typeof load
   }));
   const ranking = rankTeams(teams, responses.flatMap(r => r.presentation ? [r.presentation] : []));
   return <>
+    <p><Link href="/peer-feedback/participation">Presentation participation checklist</Link></p>
     <h2 id="presentation">Presentation rankings</h2>
     <p>Ranked by the mean of all peer ratings for workflow fit, testing evidence and safety. Equal means share a rank. Results update as reviews arrive.</p>
     <table><thead><tr>{["Rank", "Project", "Mean / 5", "Reviews"].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>

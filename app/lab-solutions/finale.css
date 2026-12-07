@@ -1,0 +1,24 @@
+.final-main { width: min(100%, 940px); margin: 0 auto; padding: clamp(18px,5vw,54px) clamp(16px,4vw,40px) 64px; line-height: 1.55; }
+.final-main nav { display: flex; flex-wrap: wrap; gap: 1.2rem; margin: 0 0 2rem; }
+.final-main h1 { font-size: clamp(1.9rem,5vw,2.6rem); line-height: 1.1; margin: .35rem 0 1rem; }
+.final-main h2 { margin: 1.4rem 0 .45rem; font-size: 1.35rem; }
+.final-main h3 { font-size: 1.04rem; margin: 1rem 0 .15rem; }
+.final-main p { margin: .45rem 0 1rem; }
+.final-main a { color: var(--fordham-maroon, #841c42); text-underline-offset: .16em; }
+.final-main details { background: white; border: 1px solid var(--line-strong, #d0d5dd); border-radius: 9px; margin: .85rem 0; padding: .9rem 1.15rem; }
+.final-main summary { font-weight: 650; cursor: pointer; font-size: 1.13rem; }
+.final-main details p { max-width: 78ch; }
+.final-main details:target { outline: 2px solid var(--fordham-maroon, #841c42); }
+.final-table { overflow-x: auto; }
+.final-table table { border-collapse: collapse; width: 100%; margin: .75rem 0; }
+.final-table th, .final-table td { text-align: left; padding: .65rem; border-bottom: 1px solid #ccc; vertical-align: middle; }
+.final-table th small, .final-table td small { display: block; font-size: .78rem; font-weight: 400; }
+.final-mark { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; }
+.final-mark input { width: 1.15rem; height: 1.15rem; accent-color: #861641; }
+@media print {
+ .final-no-print { display: none !important; }
+ .final-main { width: 100%; padding: 0; }
+ .final-table { overflow: visible; }
+ .final-table th, .final-table td { border: 1px solid #666; padding: .65rem; }
+ .final-table tr { break-inside: avoid; }
+}
