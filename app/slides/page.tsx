@@ -6,9 +6,9 @@ import "./slides.css";
 
 export const metadata = { title: "Final class slides | FordMS" };
 
-export default async function SlidesPage({ searchParams }: { searchParams: Promise<{ slide?: string; view?: string }> }) {
+export default async function SlidesPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const { role } = await requireCourseUser();
-  const { slide, view } = await searchParams;
+  const { view } = await searchParams;
   const staff = role === "instructor" || role === "admin";
   const preview = staff && view === "student";
   return <div className="materials-shell course-slides">
@@ -19,7 +19,7 @@ export default async function SlidesPage({ searchParams }: { searchParams: Promi
       <p className="materials-kicker">HINF 6105 · December 7</p>
       <h1>Final class slides</h1>
       <div className="deck-links"><a href="/slides/files/student.pdf">Open the slide PDF</a><Link href="/slides?slide=11">Jump to the lab walkthrough</Link></div>
-      <SlideReader initialPage={Number(slide) || 1} />
+      <SlideReader />
       {staff && <section className="faculty-resources" aria-label="Instructor resources">
         {preview ? <Link href="/slides">Return to instructor view</Link> : <>
           <h2>Instructor resources</h2><div className="deck-links">

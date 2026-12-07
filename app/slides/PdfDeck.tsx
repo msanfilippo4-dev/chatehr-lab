@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
+import { useSearchParams } from "next/navigation";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 
@@ -11,12 +12,13 @@ function clamp(page: number, count: number) {
   return Math.min(Math.max(1, Math.trunc(page) || 1), count);
 }
 
-export default function PdfDeck({ initialPage }: { initialPage: number }) {
+export default function PdfDeck() {
   const reader = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [count, setCount] = useState(0);
-  const [page, setPage] = useState(1);
+  const query = useSearchParams();
+  const page = clamp(Number(query.get("slide")), count || 1);
   const [fullscreen, setFullscreen] = useState(false);
   const [allowFullscreen, setAllowFullscreen] = useState(false);
 
@@ -34,14 +36,9 @@ export default function PdfDeck({ initialPage }: { initialPage: number }) {
     return () => { observer.disconnect(); document.removeEventListener("fullscreenchange", onChange); };
   }, []);
 
-  useEffect(() => {
-    if (count) setPage(clamp(initialPage, count));
-  }, [count, initialPage]);
-
   function go(target: number) {
     if (!count) return;
     const next = clamp(target, count);
-    setPage(next);
     const url = new URL(window.location.href);
     url.searchParams.set("slide", String(next));
     window.history.replaceState(null, "", url);
