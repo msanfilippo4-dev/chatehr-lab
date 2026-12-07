@@ -7,8 +7,8 @@ export const CRESCENT_DOCUMENTS = [
   },
   {
     id: "instructions",
-    title: "Paper and Presentation Instructions",
-    description: "Current deadlines, required sections, decision matrix, and grading rubric.",
+    title: "Paper instructions and rubric",
+    description: "Use the paper sections, decision matrix and rubric in this original handout. The class update above supersedes its schedule and oral presentation instructions.",
     filename: "Crescent_Health_Implementation_Case.pdf",
   },
 ] as const;
