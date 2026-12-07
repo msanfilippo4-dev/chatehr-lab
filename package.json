@@ -23,6 +23,7 @@
     "next-auth": "^4.24.15",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-pdf": "11.1.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {

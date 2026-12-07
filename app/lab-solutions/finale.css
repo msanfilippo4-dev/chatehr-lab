@@ -22,3 +22,7 @@
  .final-table th, .final-table td { border: 1px solid #666; padding: .65rem; }
  .final-table tr { break-inside: avoid; }
 }
+.lab-screen { margin: 18px 0; max-width: 760px; }
+.lab-screen img { display: block; max-width: 100%; max-height: 460px; width: auto; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.lab-screen figcaption { margin-top: 6px; }
+.final-main blockquote { margin: 10px 0; border-left: 4px solid #86163c; padding: 10px 16px; background: #faf4f6; }

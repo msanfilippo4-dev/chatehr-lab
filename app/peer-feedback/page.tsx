@@ -23,7 +23,7 @@ export default async function PeerFeedbackPage({ searchParams }: { searchParams:
   const own = teams.find(team => team.members.some(member => member.email === studentEmail));
   return <div className="materials-shell peer-page">
     <header className="topbar"><Link href="/" className="brand materials-brand"><span className="brand-mark">F</span><span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span></Link>
-      <nav className="materials-nav"><Link href="/final">Project instructions</Link><Link href="/grades">Grades</Link></nav>
+      <nav className="materials-nav"><Link href="/slides">Final class slides</Link><Link href="/final">Project instructions</Link><Link href="/grades">Grades</Link></nav>
     </header>
     <main className="materials-main">
       <h1>Project peer feedback</h1>
