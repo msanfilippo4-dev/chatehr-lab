@@ -1,3 +1,4 @@
+import { CourseHeader } from "@/components/shell/CourseHeader";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireCourseUser } from "@/lib/server/session";
@@ -19,9 +20,7 @@ export default async function SpringPoll({ searchParams }: { searchParams: Promi
   const preview = staff && (await searchParams).view === "student";
   return <div className="materials-shell spring-poll">
     <a href="#main" className="skip-link">Skip to poll</a>
-    <header className="topbar"><Link href="/" className="brand materials-brand"><span className="brand-mark" aria-hidden="true">F</span><span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span></Link>
-      <nav className="materials-nav" aria-label="Course navigation"><Link href="/">Practice EHR</Link><Link href="/grades">Grades</Link><Link href="/spring-poll" aria-current="page">Spring poll</Link></nav>
-    </header>
+    <CourseHeader current="/spring-poll" staff={staff && !preview} />
     <main id="main" tabIndex={-1} className="materials-main"><div className="materials-heading"><p className="materials-kicker">AI in Healthcare · Spring 2027</p>
       <h1>In-person class poll</h1><p>Help choose when we meet at Lincoln Center during the January 19–April 12 section. These Friday evenings are proposed dates. The instructor will confirm the in-person schedule after reviewing responses.</p></div>
       {staff && <p><Link href={preview ? "/spring-poll" : "/spring-poll?view=student"}>{preview ? "Back to instructor results" : "Preview student poll"}</Link></p>}

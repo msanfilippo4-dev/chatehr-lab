@@ -22,7 +22,9 @@ export const WorkspaceEnvelopeSchema = z.object({
   audit: z.array(AuditEventSchema).max(2000),
 }).passthrough();
 
-export const SyncBodySchema = z.object({ workspace: WorkspaceEnvelopeSchema });
+// null means a new workspace. Older open tabs may not have a version yet.
+const WorkspaceVersion = z.string().datetime({ offset: true }).nullable().optional();
+export const SyncBodySchema = z.object({ workspace: WorkspaceEnvelopeSchema, baseSavedAt: WorkspaceVersion });
 
 export const SubmitBodySchema = z.object({
   assignmentId: z.string().regex(/^FORDMS-A\d$/),
@@ -30,6 +32,7 @@ export const SubmitBodySchema = z.object({
 });
 
 export const ResetBodySchema = z.object({
+  baseSavedAt: WorkspaceVersion,
   scope: z.enum(["assignment", "all", "import"]),
   assignmentId: z.string().regex(/^FORDMS-A\d$/).optional(),
   workspace: WorkspaceEnvelopeSchema.optional(),

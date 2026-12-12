@@ -1,0 +1,64 @@
+.login-page {
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  grid-template-columns: minmax(0, 990px);
+  gap: 24px;
+  padding: clamp(20px, 5vw, 70px);
+  background: #f6f5f2;
+}
+.login-frame {
+  display: grid;
+  grid-template-columns: 49fr 51fr;
+  border-radius: 20px;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 16px 52px #38172012, 0 2px 8px #38172009, 0 0 0 1px #3817200a;
+}
+.login-brand {
+  position: relative;
+  min-height: 558px;
+  padding: 48px clamp(28px, 4vw, 52px) 290px;
+  color: #fff;
+  background: linear-gradient(156deg, #591027, #851939 56%, #63132c);
+  overflow: hidden;
+}
+.login-university { display: flex; align-items: center; gap: 13px; font-size: 12px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; }
+.login-mark { display: grid; place-items: center; width: 39px; height: 43px; border: 1px solid #e1b897; color: #ffe0c5; border-radius: 3px 3px 50% 50%; font: bold 27px Georgia, serif; letter-spacing: 0; }
+.login-brand h1 { color: white; font: normal clamp(42px, 5vw, 64px)/1.1 Georgia, serif; letter-spacing: -.045em; margin: 52px 0 10px; }
+.login-brand p { color: #f8e4e6; font-size: clamp(14px, 1.3vw, 17px); margin: 0; }
+.campus { position: absolute; inset: auto 0 0; width: 100%; color: #efcaa6; }
+.login-card { align-self: center; padding: 50px clamp(30px, 5.1vw, 64px); }
+.login-card h2 { font-size: clamp(26px, 2.6vw, 32px); letter-spacing: -.034em; color: var(--ink); margin: 0 0 14px; }
+.login-card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.login-card p strong { color: var(--ink); font-weight: 600; }
+.login-error { margin: 18px 0 0; background: var(--redbg); color: var(--red); border: 1px solid #f0c2cd; border-radius: var(--radius-sm); padding: 10px 12px; font-size: 14px; }
+.login-card .google-button { width: 100%; justify-content: center; gap: 12px; margin-top: 28px; padding: 12px 10px; min-height: 52px; white-space: normal; font-size: 15px; background: var(--fordham-maroon); border-color: var(--fordham-maroon); color: white; border-radius: 9px; }
+.login-card .google-button:hover:not(:disabled) { background: var(--fordham-maroon-dark); border-color: var(--fordham-maroon-dark); }
+.google-g { flex: none; background: #fff; border-radius: 50%; padding: 4px; }
+.login-privacy { display: grid; grid-template-columns: auto 1fr; gap: 12px; margin-top: 36px; padding-top: 26px; border-top: 1px solid var(--line); color: var(--fordham-maroon); }
+.login-privacy h3 { color: var(--ink); margin: 1px 0 6px; font-size: 15px; }
+.login-privacy p { font-size: 13px; }
+.login-footer { text-align: center; color: var(--muted); margin: 0; font-size: 13px; }
+.test-auth { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 14px; display: grid; gap: 8px; }
+.test-auth h3 { margin: 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.test-auth label { display: grid; gap: 4px; }
+@media (max-width: 820px) {
+  .login-page { grid-template-columns: minmax(0, 490px); padding: 24px 16px; gap: 20px; }
+  .login-frame { grid-template-columns: minmax(0, 1fr); border-radius: 16px; }
+  .login-brand { min-height: 0; padding: 26px clamp(20px, 6vw, 36px) 30px; }
+  .login-university { font-size: 10.5px; gap: 10px; }
+  .login-mark { width: 28px; height: 31px; font-size: 20px; }
+  .login-brand h1 { font-size: clamp(34px, 10vw, 44px); margin: 24px 0 6px; }
+  .login-brand p { font-size: 13.5px; }
+  .campus { right: -22%; left: auto; width: 90%; opacity: .24; }
+  .login-brand > :not(.campus) { position: relative; z-index: 1; }
+  .login-card { padding: 30px clamp(20px, 6vw, 36px); }
+  .login-card h2 { margin-bottom: 10px; }
+  .login-card p { font-size: 14px; }
+  .login-card .google-button { margin-top: 22px; font-size: 14px; gap: 8px; }
+  .login-privacy { margin-top: 24px; padding-top: 20px; gap: 8px; }
+  .login-privacy p, .login-footer { font-size: 12.5px; }
+}

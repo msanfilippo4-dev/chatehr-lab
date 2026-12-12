@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { InlineAlert, Panel, SimpleTable, SimulationBadge, Status } from "@/components/ui/primitives";
 import type { CodeEntry } from "@/lib/config/types";
 import { ACTION } from "@/lib/actions";
@@ -18,15 +18,10 @@ function tabFromParam(value: string | undefined): Tab | undefined {
 
 export function Patients(props: ViewProps) {
   const { state, dispatch, patient, chartTab } = props;
-  const [tab, setTab] = useState<Tab>(tabFromParam(chartTab) ?? "Summary");
-
-  useEffect(() => {
-    const requested = tabFromParam(chartTab);
-    if (requested) setTab(requested);
-  }, [chartTab, patient.id]);
+  const tab = tabFromParam(chartTab) ?? "Summary";
 
   function chooseTab(next: Tab) {
-    setTab(next);
+    props.navigate({ view: "Patients", tab: next });
     if (next === "Audit") dispatch({ type: "reviewAudit", patientId: patient.id });
   }
 
@@ -91,6 +86,7 @@ function PatientDirectory({ state, dispatch, patient, selectPatient, setView }: 
     <Panel title="Patient search" subtitle="Search before creating a record" actions={<button onClick={() => setView("Registration")}>New patient</button>}>
       <input className="search" aria-label="Search patients" placeholder="Name, MRN, or date of birth" value={query} onChange={(event) => setQuery(event.target.value)} />
       <div className="patient-list">
+        {!filtered.length && <p className="empty" role="status">No matches. Try another name, MRN, or birth date.</p>}
         {filtered.map((item) => (
           <button
             className={item.id === patient.id ? "selected" : ""}

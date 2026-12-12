@@ -1,3 +1,4 @@
+import { CourseHeader } from "@/components/shell/CourseHeader";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -17,16 +18,22 @@ export default async function PeerFeedbackPage({ searchParams }: { searchParams:
     if (error instanceof Error && ["UNAUTHORIZED", "DROPPED"].includes(error.message)) redirect("/login?callbackUrl=%2Fpeer-feedback");
     throw error;
   });
-  const teams = await loadTeams();
   const staff = user.role === "instructor" || user.role === "admin";
+  const teams = await loadTeams().catch(() => null);
+  if (!teams) return <div className="materials-shell">
+    <CourseHeader current="/peer-feedback" staff={staff} />
+    <main className="materials-main">
+      <h1>Project peer feedback</h1>
+      <p role="alert">The project teams couldn’t be loaded. You can try again without resubmitting any reviews.</p>
+      <a className="buttonlike" href="/peer-feedback">Retry loading teams</a>
+    </main>
+  </div>;
   const preview = staff && (await searchParams).view === "student";
   const studentEmail = preview ? teams.flatMap(team => team.members)[0]?.email ?? "" : user.email;
   const own = teams.find(team => team.members.some(member => member.email === studentEmail));
   return <div className="materials-shell peer-page">
     <a href="#main" className="skip-link">Skip to peer feedback</a>
-    <header className="topbar"><Link href="/" className="brand materials-brand"><span className="brand-mark" aria-hidden="true">F</span><span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span></Link>
-      <nav className="materials-nav" aria-label="Course navigation"><Link href="/">Practice EHR</Link><Link href="/slides">Final class slides</Link><Link href="/final">Project instructions</Link><Link href="/grades">Grades</Link><Link href="/peer-feedback" aria-current="page">Peer feedback</Link></nav>
-    </header>
+    <CourseHeader current="/peer-feedback" staff={staff && !preview} />
     <main id="main" tabIndex={-1} className="materials-main">
       <div className="materials-heading">
         <p className="materials-kicker">HINF 6105 · Final project</p>

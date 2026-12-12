@@ -19,7 +19,9 @@ test("imported evidence is labeled, scoped reset keeps signed notes, and keyboar
   const targetContext = await browser.newContext();
   const target = await targetContext.newPage();
   await signIn(target, targetEmail);
+  await openWorkspaceMenu(target);
   await target.getByLabel("Import workspace").setInputFiles(path!);
+  await target.getByRole("dialog").getByRole("button", { name: "Import workspace" }).click();
   await expect(target.locator(".notice-line")).toContainText("Imported", { timeout: 30_000 });
   await openTab(target, "Assignments");
   await expect(target.locator(".evidence-list")).toContainText("imported");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { ROLE_BLURBS } from "@/lib/navigation";
 import { initials } from "@/lib/patient";
@@ -22,6 +22,7 @@ interface Props {
   onToggleNav: () => void;
   navOpen?: boolean;
   readOnly: boolean;
+  preview: boolean;
   configVersion: number;
 }
 
@@ -29,7 +30,7 @@ export function TopBar(props: Props) {
   const { name, email, courseRole, role, roles, patients, readOnly, configVersion, navOpen = false } = props;
   return (
     <header className="topbar">
-      <button type="button" className="icon-button nav-toggle" aria-label="Show or hide navigation" aria-expanded={navOpen} onClick={props.onToggleNav}>
+      <button type="button" className="icon-button nav-toggle" aria-label="Show or hide navigation" aria-expanded={navOpen} aria-controls="module-nav" onClick={props.onToggleNav}>
         <Icon name="menu" />
       </button>
       <div className="brand">
@@ -39,7 +40,7 @@ export function TopBar(props: Props) {
           <small>Fordham Health · HINF 6105 practice EHR</small>
         </div>
       </div>
-      <PatientSearch patients={patients} onOpen={props.onOpenPatient} />
+      <PatientSearch patients={patients} onOpen={props.onOpenPatient} disabled={readOnly && !props.preview} />
       <div className="top-actions">
         <label className="role-label">
           <span>Working as</span>
@@ -52,7 +53,7 @@ export function TopBar(props: Props) {
           <span className="avatar" aria-hidden="true">{initials(name) || "FL"}</span>
           <span className="account-text">
             <strong>{name}</strong>
-            <small>{courseRole}{readOnly ? " · preview" : ""}</small>
+            <small>{courseRole}{props.preview ? " · preview" : ""}</small>
           </span>
         </div>
       </div>
@@ -70,14 +71,21 @@ function WorkspaceMenu({ onExport, onImport, onReset, onSignOut, readOnly, confi
     return () => document.removeEventListener("click", close);
   }, []);
   return (
-    <details className="workspace-menu" ref={ref}>
+    <details className="workspace-menu" ref={ref} onKeyDown={(event) => {
+      if (event.key === "Escape" && ref.current?.open) {
+        ref.current.open = false;
+        ref.current.querySelector("summary")?.focus();
+      }
+    }}>
       <summary aria-label="Workspace menu">Workspace</summary>
-      <div className="menu-panel" role="group" aria-label="Workspace actions">
+      <div className="menu-panel" role="group" aria-label="Workspace actions" onClick={(event) => {
+        if (ref.current && (event.target as HTMLElement).closest("button")) ref.current.open = false;
+      }}>
         <p className="menu-caption">{email}<br />Course configuration v{configVersion}</p>
         <button type="button" onClick={onExport} disabled={readOnly}>Export evidence</button>
         <label className="buttonlike">
           Import workspace file
-          <input aria-label="Import workspace" type="file" accept="application/json" onChange={onImport} disabled={readOnly} />
+          <input aria-label="Import workspace" type="file" accept="application/json" onChange={(event) => { onImport(event); if (ref.current) ref.current.open = false; }} disabled={readOnly} />
         </label>
         <button type="button" className="danger-button" onClick={onReset} disabled={readOnly}>Reset all</button>
         <hr />
@@ -87,21 +95,21 @@ function WorkspaceMenu({ onExport, onImport, onReset, onSignOut, readOnly, confi
   );
 }
 
-function PatientSearch({ patients, onOpen }: { patients: Patient[]; onOpen: (patientId: string) => void }) {
+function PatientSearch({ patients, onOpen, disabled }: { patients: Patient[]; onOpen: (id: string) => void; disabled: boolean }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const matches = query.trim().length < 2
-    ? []
-    : patients.filter((patient) => `${patient.name} ${patient.mrn} ${patient.dob}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 6);
-
-  useEffect(() => () => {
-    if (blurTimer.current) clearTimeout(blurTimer.current);
-  }, []);
+  const [index, setIndex] = useState(0);
+  const listId = useId();
+  const search = query.trim().toLowerCase();
+  const matches = search.length < 2 ? [] : patients.filter(patient =>
+    [patient.name, patient.id, patient.mrn, patient.dob].some(value => value.toLowerCase().includes(search)),
+  ).slice(0, 6);
+  const expanded = open && matches.length > 0;
 
   function choose(id: string) {
     onOpen(id);
     setQuery("");
+    setIndex(0);
     setOpen(false);
   }
 
@@ -109,31 +117,47 @@ function PatientSearch({ patients, onOpen }: { patients: Patient[]; onOpen: (pat
     <div className="top-search" role="search">
       <Icon name="search" size={16} />
       <input
+        role="combobox"
         aria-label="Find a patient"
-        placeholder="Search patients by name, MRN, or DOB"
+        autoComplete="off"
+        aria-autocomplete="list"
+        aria-expanded={expanded}
+        aria-controls={expanded ? listId : undefined}
+        aria-activedescendant={expanded && matches[index] ? `${listId}-${index}` : undefined}
+        placeholder="Find a patient by name, MRN, or DOB"
+        disabled={disabled}
         value={query}
-        onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+        onChange={(event) => { setQuery(event.target.value); setOpen(true); setIndex(0); }}
+        onFocus={() => setOpen(true)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && matches[0]) choose(matches[0].id);
           if (event.key === "Escape") setOpen(false);
+          if (event.key === "Enter" && expanded && matches[index]) {
+            event.preventDefault();
+            choose(matches[index].id);
+          }
+          if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            event.preventDefault();
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            const next = open ? (index + step + matches.length) % matches.length : 0;
+            setOpen(true);
+            setIndex(next);
+            document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: "nearest" });
+          }
         }}
-        onBlur={() => {
-          if (blurTimer.current) clearTimeout(blurTimer.current);
-          blurTimer.current = setTimeout(() => setOpen(false), 150);
-        }}
+        onBlur={() => setOpen(false)}
       />
-      {open && matches.length > 0 && (
-        <ul className="search-results" role="listbox" aria-label="Matching patients">
-          {matches.map((patient) => (
-            <li key={patient.id} role="none">
-              <button type="button" role="option" aria-selected="false" onMouseDown={(event) => event.preventDefault()} onClick={() => choose(patient.id)}>
-                <strong>{patient.name}</strong>
-                <span>MRN {patient.mrn} · DOB {patient.dob}</span>
-              </button>
+      {expanded && (
+        <ul className="search-results" id={listId} role="listbox" aria-label="Matching patients">
+          {matches.map((patient, i) => (
+            <li key={patient.id} role="option" id={`${listId}-${i}`} aria-selected={i === index}
+              onMouseDown={(event) => event.preventDefault()} onClick={() => choose(patient.id)}>
+              <strong>{patient.name}</strong>
+              <span>MRN {patient.mrn} · DOB {patient.dob}</span>
             </li>
           ))}
         </ul>
       )}
+      {open && search.length >= 2 && !matches.length && <p className="search-results no-matches" role="status">No patients found. Check the name, MRN, or birth date.</p>}
     </div>
   );
 }

@@ -39,6 +39,12 @@ interface InspectedCopy { source: string; workspace: EHRState }
 
 async function inspectIndexedCopies(owner: string): Promise<InspectedCopy[]> {
   if (typeof indexedDB === "undefined" || storageUnavailable()) throw new Error("IndexedDB is unavailable");
+  // Some WebKit versions leave a database entry behind even if its initial
+  // upgrade is aborted. Check the catalog first on browsers that support it.
+  if (typeof indexedDB.databases === "function") {
+    const databases = await indexedDB.databases().catch(() => null);
+    if (databases && !databases.some(entry => entry.name === DB_NAME)) return [];
+  }
   const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME);
     let missing = false;
@@ -179,10 +185,14 @@ function canonicalWorkspace(state: EHRState) {
     ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
 }
 
+export function sameWorkspace(a: EHRState, b: EHRState) {
+  return canonicalWorkspace(a) === canonicalWorkspace(b);
+}
+
 export function recoveryChoice(copy: BrowserCopy | null, cloud: EHRState | null | undefined, savedAt: string | null, resetAt: string | null) {
   if (!copy) return "cloud";
   if (!cloud) return "browser";
-  if (!copy.pending || canonicalWorkspace(copy.workspace) === canonicalWorkspace(normalizeState(cloud))) return "cloud";
+  if (!copy.pending || sameWorkspace(copy.workspace, normalizeState(cloud))) return "cloud";
   if (copy.revision !== "legacy" && copy.baseSavedAt && savedAt &&
       Date.parse(copy.baseSavedAt) === Date.parse(savedAt)) return "browser";
   const newest = copy.workspace.audit[0];

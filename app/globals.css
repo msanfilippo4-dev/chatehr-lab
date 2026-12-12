@@ -311,28 +311,6 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 .gradebook-tabs button span { font-size: 11px; color: var(--muted); font-weight: 600; }
 .gradebook-tabs button.active span { color: var(--fordham-maroon); }
 
-/* Login */
-.login-page { max-width: none; min-height: 100vh; display: grid; grid-template-rows: auto 1fr auto; place-items: center; gap: 24px; padding: 40px 20px; background: linear-gradient(180deg, #fbf7f8 0%, var(--bg) 60%); }
-.login-brand { text-align: center; display: grid; gap: 4px; justify-items: center; }
-.login-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px; background: var(--fordham-maroon); color: #fff; font-weight: 800; font-size: 30px; margin-bottom: 6px; }
-.login-brand h1 { font-size: 28px; font-weight: 800; }
-.login-brand p { color: var(--muted); margin: 0; }
-.login-card { width: min(460px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-md); overflow: hidden; }
-.login-card-head { padding: 12px 22px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.login-card-body { padding: 22px; display: grid; gap: 12px; }
-.login-card-body h2 { font-size: 20px; }
-.login-card-body p { color: var(--ink); margin: 0; }
-.login-error { background: var(--redbg); color: var(--red); border: 1px solid #f0c2cd; border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; }
-.google-button { width: 100%; justify-content: center; padding: 12px; font-size: 14px; background: var(--navy); border-color: var(--navy); color: #fff; }
-.google-button:hover { background: #10293f; border-color: #10293f; }
-.google-g { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #4285f4; font-weight: 800; font-size: 13px; }
-.login-notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
-.login-notes li { margin: 3px 0; }
-.login-footer { color: var(--muted); font-size: 12px; margin: 0; }
-.test-auth { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 14px; display: grid; gap: 8px; }
-.test-auth h3 { margin: 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.test-auth label { display: grid; gap: 4px; }
-
 /* Responsive */
 @media (max-width: 1050px) {
   .two-one, .directory, .assignment-layout, .gradebook-layout { grid-template-columns: 1fr; }

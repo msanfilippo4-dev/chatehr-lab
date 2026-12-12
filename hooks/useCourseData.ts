@@ -25,20 +25,27 @@ export function useCourseData() {
   const progressChannel = useRef<BroadcastChannel | null>(null);
   const owner = courseData?.user.email;
 
+  const requestId = useRef(0);
   const refresh = useCallback(async () => {
+    const id = ++requestId.current;
     try {
       const payload = await apiFetch<CourseData>("/api/course/bootstrap");
+      if (id !== requestId.current) return payload;
+      if (!payload.user?.email || !("workspace" in payload) || !Array.isArray(payload.assignments)) {
+        throw new Error("Incomplete course data. Retry loading your workspace.");
+      }
       setCourseData(payload);
       setError(null);
       return payload;
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Course records could not be loaded.");
+      if (id === requestId.current) setError(caught instanceof Error ? caught.message : "Course records could not be loaded.");
       throw caught;
     }
   }, []);
 
-  const mergeProgress = useCallback((rows: ProgressRow[]) => {
-    setCourseData((current) => (current ? { ...current, progress: rows } : current));
+  const mergeProgress = useCallback((rows: ProgressRow[], workspace: EHRState, savedAt: string) => {
+    setCourseData((current) => current && current.user.email === owner && (!current.workspaceUpdatedAt || Date.parse(current.workspaceUpdatedAt) <= Date.parse(savedAt))
+      ? { ...current, progress: rows, workspace, workspaceUpdatedAt: savedAt } : current);
     progressChannel.current?.postMessage({ type: "course-saved", owner });
   }, [owner]);
 

@@ -30,7 +30,7 @@ async function mount(initial: EHRState, view: "tickets" | "assignments" = "ticke
     current = state;
     dispatchCurrent = dispatch;
     if (view === "assignments") return createElement(Assignments, {
-      state, dispatch, readOnly: false, navigate: vi.fn(), exportLearnerReport: vi.fn(), refreshCourseData: mocks.refresh, flushSync: vi.fn(), replaceWorkspace: vi.fn(),
+      state, dispatch, readOnly: false, navigate: vi.fn(), exportLearnerReport: vi.fn(), refreshCourseData: mocks.refresh, flushSync: vi.fn(), saveReplacement: vi.fn(),
       courseData: { user: { email: meta.actor, role: "student" }, assignments: defaultAssignments, config: defaultCourseConfig, configVersion: 1, releases: [], workspace: state, workspaceUpdatedAt: meta.at, resetMarkers: {}, progress: [], submissions },
     });
     return createElement(Tickets, { state, dispatch, config: defaultCourseConfig, patient: state.patients[0], role: "Analyst", selectPatient: vi.fn(), setView: vi.fn(), makeId: meta.makeId, readOnly: false, navigate: vi.fn() });

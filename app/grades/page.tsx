@@ -1,5 +1,5 @@
+import { CourseHeader } from "@/components/shell/CourseHeader";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { percentage } from "@/lib/course-grades";
 import { loadCourseGrades, type CourseGradeRecord } from "@/lib/server/course-grades";
@@ -27,20 +27,7 @@ export default async function GradesPage() {
   return (
     <div className="materials-shell grades-page">
       <a href="#main" className="skip-link">Skip to grades</a>
-      <header className="topbar">
-        <Link href="/" className="brand materials-brand">
-          <span className="brand-mark" aria-hidden="true">F</span>
-          <span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span>
-        </Link>
-        <nav className="materials-nav" aria-label="Course navigation">
-          <Link href={staff ? "/?view=gradebook" : "/?view=assignments"}>{staff ? "Instructor Gradebook" : "Assignments"}</Link>
-          <Link href="/quizzes">Quizzes</Link>
-          <Link href="/ehrgo">EHR Go materials</Link>
-          <Link href="/grades" aria-current="page">Grades</Link>
-          <Link href="/peer-feedback">Project peer feedback</Link>
-          <Link href="/spring-poll">Spring in-person poll</Link>
-        </nav>
-      </header>
+      <CourseHeader current="/grades" staff={staff} />
       <main id="main" tabIndex={-1} className="materials-main">
         <div className="materials-heading">
           <p className="materials-kicker">Course standing</p>
@@ -82,9 +69,9 @@ function Roster({ records }: { records: CourseGradeRecord[] }) {
     <p className="grades-hint">Whole-percent previews show ordinary rounding for review. Letter grades use the unrounded average and the syllabus scale.</p>
     <section className="grades-details" aria-labelledby="student-breakdowns">
       <h2 id="student-breakdowns">Student breakdowns</h2>
-      {records.map((record, index) => <details key={record.email} id={`student-${index + 1}`}>
+      {records.map((record, index) => <details key={record.email}>
         <summary>{record.name || record.email}</summary>
-        <Breakdown record={record} />
+        <div id={`student-${index + 1}`} tabIndex={-1} className="student-detail"><Breakdown record={record} /></div>
       </details>)}
     </section>
   </>;

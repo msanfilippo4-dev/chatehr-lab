@@ -1,6 +1,8 @@
 "use client";
 
-import { KpiRow, PageHeader, Panel, SimulationBadge, Status } from "@/components/ui/primitives";
+import { Icon } from "@/components/ui/Icon";
+import { assignmentWindow } from "@/lib/assignment-window";
+import { PageHeader, Panel, SimulationBadge, Status } from "@/components/ui/primitives";
 import { NavLink } from "@/components/ui/NavLink";
 import type { CourseData } from "@/hooks/useCourseData";
 import { slotState } from "@/lib/clinical/mar";
@@ -18,11 +20,20 @@ export function Worklist(props: ViewProps & { courseData?: CourseData | null }) 
       <PageHeader
         eyebrow="Monday, September 21, 2026 · simulated date"
         title="Worklist"
-        subtitle={`Working as ${role}. Fordham Health Lincoln Center Clinic and 4 West Medical-Surgical.`}
+        subtitle={`${role} · Fordham Health, Lincoln Center Clinic and 4 West Medical-Surgical`}
         actions={<SimulationBadge />}
       />
       <WelcomeCard {...props} />
-      <KpiRow items={kpis(state)} />
+      <div className="kpi-row" aria-label="Open work">
+        {kpis(state).map(item => (
+          <NavLink key={item.view} target={{ view: item.view }} navigate={navigate} className={`kpi ${item.tone}`} icon={null}>
+            <span className="kpi-label">{item.label}</span>
+            <strong className="kpi-value">{item.value}</strong>
+            <Icon name={item.icon} size={21} />
+            <small className="kpi-note">{item.note}</small>
+          </NavLink>
+        ))}
+      </div>
       <div className="grid two-one">
         <div className="stack">
           <TodaySchedule state={state} navigate={navigate} />
@@ -45,19 +56,23 @@ function kpis(state: EHRState) {
   const critical = state.inBasket.filter((item) => item.status === "Open" && item.priority === "Critical").length;
   const claims = state.claims.filter((claim) => claim.status === "Charge review" || claim.status === "Denied").length;
   return [
-    { label: "Open analyst tickets", value: openTickets, note: "Service desk queue", tone: openTickets ? ("warn" as const) : ("good" as const) },
-    { label: "Open In Basket items", value: inBasket, note: critical ? `${critical} critical result unacknowledged` : "No critical results", tone: critical ? ("danger" as const) : ("neutral" as const) },
-    { label: "Overdue doses on 4 West", value: overdue, note: "eMAR, simulated clock 10:15", tone: overdue ? ("danger" as const) : ("good" as const) },
-    { label: "Claims needing work", value: claims, note: "Charge review and denials", tone: claims ? ("warn" as const) : ("good" as const) },
+    { view: "Tickets" as const, icon: "ticket", label: "Open analyst tickets", value: openTickets, note: "Service desk queue", tone: openTickets ? ("warn" as const) : ("good" as const) },
+    { view: "In Basket" as const, icon: "inbox", label: "Open In Basket items", value: inBasket, note: critical ? `${critical} critical ${critical === 1 ? "result" : "results"} unacknowledged` : "No critical results", tone: critical ? ("danger" as const) : ("neutral" as const) },
+    { view: "eMAR" as const, icon: "pill", label: "Overdue doses on 4 West", value: overdue, note: "eMAR, simulated clock 10:15", tone: overdue ? ("danger" as const) : ("good" as const) },
+    { view: "Billing" as const, icon: "dollar", label: "Claims needing work", value: claims, note: "Charge review and denials", tone: claims ? ("warn" as const) : ("good" as const) },
   ];
 }
 
 function WelcomeCard({ state, courseData, navigate }: ViewProps & { courseData?: CourseData | null }) {
   const events = state.audit.map(toProgressEvent);
-  const next = (courseData?.assignments ?? []).find((assignment) => {
-    const submitted = courseData?.submissions.some((row) => row.assignment_id === assignment.id);
-    return !submitted && assignment.releaseState === "released";
-  });
+  const assignments = courseData?.assignments ?? [];
+  const available = assignments.filter(item =>
+    assignmentWindow(item, courseData?.releases.find(row => row.assignment_id === item.id)).open);
+  const submitted = (id: string) => courseData?.submissions.find(row => row.assignment_id === id);
+  const returned = available.find(item => ["returned", "revision_requested"].includes(submitted(item.id)?.status ?? ""));
+  const next = returned ?? available.find(item => !submitted(item.id));
+  const received = assignments.filter(item => submitted(item.id)).length;
+  const pastDue = next && Date.parse(next.dueAt) < Date.now();
   const cutoff = next
     ? [courseData?.resetMarkers?.[next.id], courseData?.resetMarkers?.["*"]].filter(Boolean).sort().at(-1) ?? null
     : null;
@@ -69,15 +84,19 @@ function WelcomeCard({ state, courseData, navigate }: ViewProps & { courseData?:
     )
     : null;
   return (
-    <section className="welcome-card" aria-label="Your role">
+    <section className="welcome-card" aria-label="Assignment overview">
       <div>
-        <h2>You are the clinical informatics analyst at Fordham Health.</h2>
-        <p>
-          Dana Okafor, the clinical informatics manager, routes EHR problems to you from nurses, physicians, the front desk, HIM, and billing.
-          {next && progress ? ` Next up: ${next.id.replace("FORDMS-", "")} ${next.shortTitle} (${progress.percent}% done, due ${next.dueLabel}).` : " Open Assignments for step-by-step guides."}
-        </p>
+        <span className="overview-label">{returned ? "Revision requested" : next ? "Next assignment" : "Course progress"}</span>
+        <h2>{next ? `${next.id.replace("FORDMS-", "")} · ${next.shortTitle}` : assignments.length ? `${received} of ${assignments.length} assignments submitted` : "Assignment guides"}</h2>
+        {next && progress && <p>{progress.completedUnits} of {progress.totalUnits} actions complete · {pastDue ? "Past due" : "Due"} {next.dueLabel}</p>}
+        <details className="role-description">
+          <summary>Your analyst role</summary>
+          <p>You’re the clinical informatics analyst at Fordham Health. Dana Okafor, the clinical informatics manager, sends you EHR issues from nurses, physicians, the front desk, HIM, and billing.</p>
+        </details>
       </div>
-      <NavLink target={{ view: "Assignments" }} navigate={navigate} className="cta" icon="book">Open assignment guide</NavLink>
+      <NavLink target={{ view: "Assignments", assignment: next?.id }} navigate={navigate} className="cta" icon={null}>
+        {next ? "Open assignment guide" : "Review assignments"} <Icon name="arrow" size={17} />
+      </NavLink>
     </section>
   );
 }
@@ -87,7 +106,7 @@ function TodaySchedule({ state, navigate }: Pick<ViewProps, "state" | "navigate"
     .filter((appointment) => appointment.date === SIMULATION_DATE && appointment.status !== "Canceled")
     .sort((a, b) => a.time.localeCompare(b.time));
   return (
-    <Panel title="Today's clinic schedule" subtitle="Fordham Health Lincoln Center Clinic">
+    <Panel className="worklist-schedule" title="Today's clinic schedule" subtitle="Fordham Health Lincoln Center Clinic">
       <table>
         <thead><tr><th>Time</th><th>Patient</th><th>Visit</th><th>Provider</th><th>Status</th></tr></thead>
         <tbody>
@@ -122,7 +141,7 @@ function ResultsNeedingAction({ state, navigate }: Pick<ViewProps, "state" | "na
     .sort((a, b) => b.result.date.localeCompare(a.result.date))
     .slice(0, 6);
   return (
-    <Panel title="Results requiring action" subtitle="Acknowledgment and follow-up are tracked separately">
+    <Panel className="worklist-results" title="Results requiring action" subtitle="Acknowledgment and follow-up are tracked separately">
       <table>
         <thead><tr><th>Patient</th><th>Result</th><th>Value</th><th>State</th></tr></thead>
         <tbody>
@@ -192,7 +211,7 @@ function TaskList({ state, dispatch, readOnly }: ViewProps) {
 function PortalInbox({ state, navigate }: Pick<ViewProps, "state" | "navigate">) {
   const newMessages = state.messages.filter((message) => message.status === "New");
   return (
-    <Panel title="Portal messages" subtitle={`${newMessages.length} new message(s) without an owner`}>
+    <Panel title="Portal messages" subtitle={`${newMessages.length} new ${newMessages.length === 1 ? "message" : "messages"} without an owner`}>
       <ul className="task-list">
         {newMessages.map((message) => {
           const patient = state.patients.find((row) => row.id === message.patientId);

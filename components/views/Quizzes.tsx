@@ -91,7 +91,10 @@ export function Quizzes({ readOnly }: { readOnly: boolean }) {
   if (error) {
     return (
       <Panel title="Quizzes" subtitle="Weekly knowledge checks">
-        <InlineAlert tone="warn" title="Quizzes unavailable"><p>{error}</p></InlineAlert>
+        <InlineAlert tone="warn" title="Quizzes unavailable">
+          <p>{error}</p>
+          <button type="button" onClick={() => void loadList()}>Retry loading quizzes</button>
+        </InlineAlert>
       </Panel>
     );
   }

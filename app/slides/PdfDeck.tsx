@@ -17,6 +17,8 @@ export default function PdfDeck() {
   const stage = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [count, setCount] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [screenError, setScreenError] = useState(false);
   const query = useSearchParams();
   const page = clamp(Number(query.get("slide")), count || 1);
   const [fullscreen, setFullscreen] = useState(false);
@@ -43,6 +45,10 @@ export default function PdfDeck() {
     url.searchParams.set("slide", String(next));
     window.history.replaceState(null, "", url);
   }
+  const unavailable = <div className="deck-error" role="alert">
+    <p>The slides couldn’t load. Try again or <a href={file}>open the PDF</a>.</p>
+    <button type="button" onClick={() => { setCount(0); setAttempt(n => n + 1); }}>Retry slides</button>
+  </div>;
   return <section ref={reader} aria-label="Slide viewer" className="course-reader" tabIndex={0} onKeyDown={event => {
     if ((event.target as HTMLElement).closest("select, input, a, button") || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -57,15 +63,20 @@ export default function PdfDeck() {
       </select>{count > 0 && ' of ' + count}</label>
       <button type="button" onClick={() => go(page + 1)} disabled={!count || page >= count}>Next</button>
       {allowFullscreen && <button type="button" className="full-button" onClick={async () => {
-        if (fullscreen) await document.exitFullscreen();
-        else await reader.current?.requestFullscreen();
+        setScreenError(false);
+        try {
+          if (fullscreen) await document.exitFullscreen();
+          else await reader.current?.requestFullscreen();
+        } catch { setScreenError(true); }
       }}>{fullscreen ? "Exit full screen" : "Full screen"}</button>}
     </div>
+    {screenError && <p className="deck-error" role="status">Full screen isn’t available. You can still read the slides here.</p>}
     <div ref={stage} className="deck-stage">
-      <Document file={file} onLoadSuccess={({ numPages }) => setCount(numPages)} loading={<p role="status">Loading slides…</p>}
-        error={<p role="alert">The viewer could not open the deck. <a href={file}>Open the PDF</a>.</p>}
+      {/* Handle file failures inside the reader so the course links stay available. */}
+      <Document key={attempt} suspense={false} file={file} onLoadSuccess={({ numPages }) => setCount(numPages)} loading={<p role="status">Loading slides…</p>}
+        error={unavailable}
         externalLinkTarget="_blank" externalLinkRel="noopener noreferrer">
-        {width > 0 && count > 0 && <Page pageNumber={page} width={width} renderAnnotationLayer renderTextLayer />}
+        {width > 0 && count > 0 && <Page error={unavailable} pageNumber={page} width={width} renderAnnotationLayer renderTextLayer />}
       </Document>
     </div>
   </section>;

@@ -1,3 +1,4 @@
+import { CourseHeader } from "@/components/shell/CourseHeader";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -28,19 +29,7 @@ export default async function EhrgoMaterialsPage() {
   return (
     <div className="materials-shell">
       <a href="#main" className="skip-link">Skip to materials</a>
-      <header className="topbar">
-        <Link href="/" className="brand materials-brand">
-          <span className="brand-mark" aria-hidden="true">F</span>
-          <span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span>
-        </Link>
-        <nav className="materials-nav" aria-label="Course navigation">
-          <Link href="/">Practice EHR</Link>
-          <Link href="/quizzes">Quizzes</Link>
-          <Link href="/lab-solutions">Worked lab solutions</Link>
-          <Link href="/ehrgo" aria-current="page">EHR Go materials</Link>
-          <Link href="/grades">Grades</Link>
-        </nav>
-      </header>
+      <CourseHeader current="/ehrgo" staff={instructor} />
 
       <main id="main" tabIndex={-1} className="materials-main">
         <div className="materials-heading">

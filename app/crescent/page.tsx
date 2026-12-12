@@ -1,5 +1,5 @@
+import { CourseHeader } from "@/components/shell/CourseHeader";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { CRESCENT_DOCUMENTS } from "@/lib/crescent";
@@ -18,18 +18,7 @@ export default async function CrescentCasePage() {
   return (
     <div className="materials-shell">
       <a href="#main" className="skip-link">Skip to case materials</a>
-      <header className="topbar">
-        <Link href="/" className="brand materials-brand">
-          <span className="brand-mark" aria-hidden="true">F</span>
-          <span><strong>FordMS</strong><small>HINF 6105 · Fall 2026</small></span>
-        </Link>
-        <nav className="materials-nav" aria-label="Course navigation">
-          <Link href="/">Practice EHR</Link>
-          <Link href="/quizzes">Quizzes</Link>
-          <Link href="/ehrgo">EHR Go materials</Link>
-          <Link href="/grades">Grades</Link>
-        </nav>
-      </header>
+      <CourseHeader current="/crescent" />
       <main id="main" tabIndex={-1} className="materials-main">
         <div className="materials-heading">
           <p className="materials-kicker">Course case study</p>

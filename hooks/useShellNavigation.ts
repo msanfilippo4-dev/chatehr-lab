@@ -19,7 +19,7 @@ interface Options {
   onOpenChart: (patientId: string) => void;
 }
 
-interface NavState { role: Role; view: View; patientId: string; chartTab?: string }
+interface NavState { role: Role; view: View; patientId: string; chartTab?: string; assignment?: string }
 
 /**
  * Role, view, patient, and chart tab for the shell, kept in sync with the URL.
@@ -45,15 +45,22 @@ export function useShellNavigation({ initialView, viewsFor, isStaff, onOpenChart
     if (!allowed(view, role)) view = firstView(role, viewsForRef.current(role));
     const patientId = target.patient ?? current.patientId;
     const chartTab = view === "Patients" ? target.tab : undefined;
-    const next: NavState = { role, view, patientId, chartTab };
+    const assignment = target.assignment ?? (view === "Assignments" && mode === "none" ? undefined : current.assignment);
+    const next: NavState = { role, view, patientId, chartTab, assignment };
     navRef.current = next;
     setNav(next);
     if (recordOpen && view === "Patients" && target.patient) onOpenChart(target.patient);
     if (mode === "none" || typeof window === "undefined") return;
     const showPatient = PATIENT_VIEWS.has(view) || Boolean(target.patient);
-    const url = hrefFor({ view, role, patient: showPatient ? patientId : undefined, tab: chartTab });
+    const url = hrefFor({ view, role, patient: showPatient ? patientId : undefined, tab: chartTab, assignment });
     if (`${window.location.pathname}${window.location.search}` === url) return;
-    if (mode === "push") window.history.pushState(null, "", url);
+    if (mode === "push") {
+      window.history.pushState(null, "", url);
+      if (view !== current.view) {
+        window.scrollTo(0, 0);
+        document.getElementById("practice-ehr-main")?.focus({ preventScroll: true });
+      }
+    }
     else window.history.replaceState(null, "", url);
   }, [allowed, onOpenChart]);
 
@@ -81,7 +88,7 @@ export function useShellNavigation({ initialView, viewsFor, isStaff, onOpenChart
   const changeRole = useCallback((role: Role) => {
     const current = navRef.current;
     const view = allowed(current.view, role) ? current.view : DEFAULT_VIEW_FOR_ROLE[role];
-    apply({ view: allowed(view, role) ? view : firstView(role, viewsForRef.current(role)), role, patient: current.patientId }, "push");
+    apply({ view: allowed(view, role) ? view : firstView(role, viewsForRef.current(role)), role, patient: current.patientId, tab: current.chartTab }, "push");
   }, [allowed, apply]);
 
   const reset = useCallback((next: Partial<NavState>) => {

@@ -23,9 +23,12 @@ export async function apiFetch<T = unknown>(input: string, init: RequestInit = {
   let payload: { error?: string; code?: string; details?: unknown } & Record<string, unknown> = {};
   const text = await response.text();
   try {
-    payload = text ? JSON.parse(text) : {};
+    payload = JSON.parse(text);
+    if (!payload || typeof payload !== "object") throw new Error();
   } catch {
-    payload = { error: "The course service returned an unexpected response." };
+    const message = "The course service returned an unexpected response. Please try again.";
+    if (response.ok) throw new ClientApiError(502, message, "BAD_RESPONSE");
+    payload = { error: message };
   }
   if (response.status === 401 && typeof window !== "undefined") {
     const callback = `${window.location.pathname}${window.location.search}`;

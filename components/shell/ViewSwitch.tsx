@@ -35,14 +35,13 @@ interface Props {
   exportLearnerReport: () => void;
   refreshCourseData: () => Promise<unknown>;
   flushSync: () => Promise<unknown>;
-  replaceWorkspace: (next: EHRState, message?: string) => void;
-  commitServerState?: (next: EHRState, serverSavedAt: string | null, message?: string) => void;
+  saveReplacement: (next: EHRState, scope: "assignment", message: string, assignmentId: string) => Promise<void>;
   exportWorkspace?: () => void;
   syncError?: string | null;
 }
 
 /** Renders the active clinical or course view. Gradebook and Admin are rendered by the shell. */
-export function ViewSwitch({ view, viewProps, courseData, readOnly, exportLearnerReport, refreshCourseData, flushSync, replaceWorkspace, commitServerState, exportWorkspace, syncError }: Props) {
+export function ViewSwitch({ view, viewProps, courseData, readOnly, exportLearnerReport, refreshCourseData, flushSync, saveReplacement, exportWorkspace, syncError }: Props) {
   switch (view) {
     case "Worklist": return <Worklist {...viewProps} courseData={courseData} />;
     case "Schedule": return <Schedule {...viewProps} />;
@@ -66,6 +65,7 @@ export function ViewSwitch({ view, viewProps, courseData, readOnly, exportLearne
     case "Assignments":
       return (
         <Assignments
+          assignmentId={viewProps.assignmentId}
           state={viewProps.state}
           dispatch={viewProps.dispatch}
           courseData={courseData}
@@ -73,8 +73,7 @@ export function ViewSwitch({ view, viewProps, courseData, readOnly, exportLearne
           exportLearnerReport={exportLearnerReport}
           refreshCourseData={refreshCourseData}
           flushSync={flushSync}
-          replaceWorkspace={replaceWorkspace}
-          commitServerState={commitServerState}
+          saveReplacement={saveReplacement}
           exportWorkspace={exportWorkspace}
           syncError={syncError}
           navigate={viewProps.navigate}

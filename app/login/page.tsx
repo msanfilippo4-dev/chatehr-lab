@@ -1,11 +1,15 @@
 "use client";
 
+import { Icon } from "@/components/ui/Icon";
+import { Campus } from "./Campus";
+import "./login.css";
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 function LoginCard() {
   const params = useSearchParams();
+  const [connectionError, setConnectionError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [testEmail, setTestEmail] = useState("e2e-student@fordham.edu");
   const [testRole, setTestRole] = useState("student");
@@ -17,31 +21,41 @@ function LoginCard() {
   const reason = params.get("reason");
   const callbackUrl = params.get("callbackUrl") ?? "/";
   return <main className="login-page">
-    <section className="login-brand" aria-label="FordMS EHR">
-      <span className="login-mark">F</span>
-      <span className="brand-university">Fordham University</span>
-      <h1>FordMS EHR</h1>
-      <p>HINF 6105 · Electronic Health Records</p>
-    </section>
-    <section className="login-card">
-      <div className="login-card-head">Course sign in</div>
-      <div className="login-card-body">
-        <h2>Use your Fordham account</h2>
-        <p>Sign in with your <strong>@fordham.edu</strong> Google account. Your course workspace, assignment progress, submissions, grades, and instructor feedback will be linked to that account.</p>
-        {reason === "expired" && <div className="login-error">Your session ended after eight hours. Sign in again to continue; any unsaved work in this browser is preserved and will finish saving once you sign back in.</div>}
-        {error && <div className="login-error">Access was not granted. Use a verified Fordham email account or contact the instructor.</div>}
-        <button type="button" className="google-button" disabled={loading} onClick={async () => {
+    <div className="login-frame">
+      <section className="login-brand" aria-label="FordMS EHR">
+        <div className="login-university"><span className="login-mark" aria-hidden="true">F</span>Fordham University</div>
+        <h1>FordMS EHR</h1>
+        <p>HINF 6105 · Electronic Health Records</p>
+        <Campus />
+      </section>
+      <section className="login-card" aria-labelledby="signin-title">
+        <h2 id="signin-title">Course sign-in</h2>
+        <p>Use your <strong>@fordham.edu</strong> Google account to open your practice EHR, assignments, grades, and instructor feedback.</p>
+        {reason === "expired" && <div className="login-error" role="status">Your eight-hour session ended. Sign in with the same account on this browser to recover pending work.</div>}
+        {error && <div className="login-error" role="alert">We couldn’t sign you in. Choose your verified Fordham account or contact your instructor.</div>}
+        {connectionError && <div className="login-error" role="alert">We couldn’t connect to Google. Check your connection and try again.</div>}
+        <button type="button" className="google-button" disabled={loading} aria-busy={loading} onClick={async () => {
           setLoading(true);
-          try { await signIn("google", { callbackUrl }); } finally { setLoading(false); }
+          setConnectionError(false);
+          try { await signIn("google", { callbackUrl }); }
+          catch { setConnectionError(true); }
+          finally { setLoading(false); }
         }}>
-          <span aria-hidden="true" className="google-g">G</span>
-          {loading ? "Connecting to Fordham Google…" : "Continue with Fordham Google"}
+          <svg className="google-g" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.1 3.5-8.8Z" />
+            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3A7.2 7.2 0 0 1 5.2 14.3h-4v3.1A12 12 0 0 0 12 24Z" />
+            <path fill="#FBBC05" d="M5.2 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8Z" />
+            <path fill="#EA4335" d="M12 4.7c1.8 0 3.5.6 4.8 1.9l3.5-3.5A12 12 0 0 0 1.2 6.6l4 3.1A7.2 7.2 0 0 1 12 4.7Z" />
+          </svg>
+          {loading ? "Connecting to Google…" : "Continue with Fordham Google"}
         </button>
-        <ul className="login-notes">
-          <li>All patients and clinical events are fictional.</li>
-          <li>Course activity is visible to the instructor.</li>
-          <li>Do not enter real patient information.</li>
-        </ul>
+        <div className="login-privacy">
+          <Icon name="shield" size={21} />
+          <div>
+            <h3>Teaching simulation</h3>
+            <p>All patients and clinical events are fictional. Never enter real patient information. Your instructor can see your course activity.</p>
+          </div>
+        </div>
         {testAuth && <form className="test-auth" data-testid="test-auth" onSubmit={async (event) => {
           event.preventDefault();
           setLoading(true);
@@ -52,8 +66,8 @@ function LoginCard() {
           <label>Role<select aria-label="Test role" value={testRole} onChange={(e) => setTestRole(e.target.value)}><option>student</option><option>instructor</option><option>admin</option></select></label>
           <button type="submit">Sign in as test account</button>
         </form>}
-      </div>
-    </section>
+      </section>
+    </div>
     <p className="login-footer">Fordham University · Applied Health Informatics</p>
   </main>;
 }

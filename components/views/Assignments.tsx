@@ -5,6 +5,7 @@ import { ConfirmDialog, InlineAlert, PageHeader, Panel, SimulationBadge, Status,
 import { NavLink } from "@/components/ui/NavLink";
 import type { CourseData } from "@/hooks/useCourseData";
 import { postJson } from "@/lib/api";
+import { assignmentWindow } from "@/lib/assignment-window";
 import { FORDMS_CATEGORY_SHARE } from "@/lib/assignments";
 import type { View } from "@/lib/config/defaults";
 import type { CourseAssignment, GuidePart, GuideStep } from "@/lib/config/types";
@@ -17,6 +18,7 @@ import { wordCount } from "@/lib/writing";
 import { formatWhen } from "./shared";
 
 interface Props {
+  assignmentId?: string;
   state: EHRState;
   dispatch: (action: WorkspaceAction) => void;
   courseData: CourseData | null;
@@ -24,8 +26,7 @@ interface Props {
   exportLearnerReport: () => void;
   refreshCourseData: () => Promise<unknown>;
   flushSync: () => Promise<unknown>;
-  replaceWorkspace: (next: EHRState, message?: string) => void;
-  commitServerState?: (next: EHRState, serverSavedAt: string | null, message?: string) => void;
+  saveReplacement: (next: EHRState, scope: "assignment", message: string, assignmentId: string) => Promise<void>;
   exportWorkspace?: () => void;
   syncError?: string | null;
   navigate: (target: NavTarget) => void;
@@ -49,14 +50,15 @@ function statusFor(submission: CourseSubmission | undefined, progress: Assignmen
 export function Assignments(props: Props) {
   const { state, courseData, readOnly, navigate } = props;
   const assignments = courseData?.assignments ?? [];
-  const [active, setActive] = useState(assignments[0]?.id ?? "FORDMS-A1");
+  const [selected, setSelected] = useState(assignments[0]?.id);
+  const active = props.assignmentId ?? selected;
   const [message, setMessage] = useState<Message>({ text: "", tone: "success" });
   const events = useMemo(() => state.audit.map(toProgressEvent), [state.audit]);
   const guideEvents = useMemo(() => [...events, ...(courseData?.workspace?.audit ?? []).map(toProgressEvent)], [events, courseData?.workspace?.audit]);
   const assignment = assignments.find((item) => item.id === active) ?? assignments[0];
 
   if (!assignment) {
-    return <Panel title="Assignments"><p className="empty">Assignments are loading.</p></Panel>;
+    return <Panel title="Assignments"><p className="empty">No assignments are available yet.</p></Panel>;
   }
 
   const progressFor = (item: CourseAssignment) => {
@@ -65,6 +67,8 @@ export function Assignments(props: Props) {
     return mergeSavedProgress(local, courseData?.progress.find((row) => row.assignment_id === item.id), cutoff);
   };
   const progress = progressFor(assignment);
+  const access = assignmentWindow(assignment, courseData?.releases.find(row => row.assignment_id === assignment.id));
+  const restriction = access.upcoming ? "Submissions haven’t opened yet." : access.closed ? "Submissions are closed. Contact your instructor about an extension." : !access.open ? "This assignment is hidden." : "";
   const submission = courseData?.submissions.find((item) => item.assignment_id === assignment.id);
   const serverRow = courseData?.progress.find((row) => row.assignment_id === assignment.id);
   const cutoff = cutoffFor(courseData, assignment.id);
@@ -86,7 +90,11 @@ export function Assignments(props: Props) {
               active={assignment.id}
               progressFor={progressFor}
               submissions={courseData?.submissions ?? []}
-              onSelect={(id) => { setActive(id); setMessage({ text: "", tone: "success" }); }}
+              onSelect={(id) => {
+                setSelected(id);
+                navigate({ view: "Assignments", assignment: id });
+                setMessage({ text: "", tone: "success" });
+              }}
             />
             <div className="assignment-summary">
               <p><a href="/lab-solutions">Worked lab solutions</a></p>
@@ -96,14 +104,14 @@ export function Assignments(props: Props) {
             </div>
           </Panel>
         </aside>
-        <div className="stack">
-          <AssignmentHeader assignment={assignment} progress={progress} submission={submission} serverRow={serverRow} />
+        <div className="stack" key={assignment.id}>
+          <AssignmentHeader restriction={restriction} assignment={assignment} progress={progress} submission={submission} serverRow={serverRow} />
           {assignment.guide
             ? <Guide assignment={assignment} events={usableEvents} progress={progress} navigate={navigate} />
             : <LegacyBrief assignment={assignment} />}
           <EvidencePanel progress={progress} />
           <RubricPanel assignment={assignment} />
-          <SubmitPanel {...props} assignment={assignment} progress={progress} submission={submission} message={message} setMessage={setMessage} readOnly={readOnly} />
+          <SubmitPanel {...props} restriction={restriction} assignment={assignment} progress={progress} submission={submission} message={message} setMessage={setMessage} readOnly={readOnly} />
           <ResetPanel {...props} assignment={assignment} setMessage={setMessage} />
         </div>
       </div>
@@ -150,7 +158,8 @@ function AssignmentList({ assignments, active, progressFor, submissions, onSelec
   );
 }
 
-function AssignmentHeader({ assignment, progress, submission, serverRow }: {
+function AssignmentHeader({ assignment, progress, submission, serverRow, restriction }: {
+  restriction: string;
   assignment: CourseAssignment;
   progress: AssignmentProgressResult;
   submission: CourseSubmission | undefined;
@@ -164,7 +173,7 @@ function AssignmentHeader({ assignment, progress, submission, serverRow }: {
         <div>
           <span>Due</span>
           <strong>{assignment.dueLabel}</strong>
-          {isLate && !submission && <small className="danger-text">Past due; submissions are marked late</small>}
+          {restriction ? <small className="danger-text">{restriction}</small> : isLate && !submission && <small className="danger-text">Past due · Submissions are marked late</small>}
         </div>
         <div>
           <span>Action progress</span>
@@ -333,7 +342,8 @@ function RubricPanel({ assignment }: { assignment: CourseAssignment }) {
   );
 }
 
-function SubmitPanel({ state, dispatch, assignment, progress, submission, message, setMessage, readOnly, flushSync, refreshCourseData, exportWorkspace, syncError }: Props & {
+function SubmitPanel({ state, dispatch, restriction, assignment, progress, submission, message, setMessage, readOnly, flushSync, refreshCourseData, exportWorkspace, syncError }: Props & {
+  restriction: string;
   assignment: CourseAssignment;
   progress: AssignmentProgressResult;
   submission: CourseSubmission | undefined;
@@ -363,7 +373,7 @@ function SubmitPanel({ state, dispatch, assignment, progress, submission, messag
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : "Submission failed.";
-      setMessage({ text: `${detail} Your written analysis and workspace remain saved in this browser.`, tone: "error", assignmentId: assignment.id });
+      setMessage({ text: `${detail} Keep this page open and download a backup before leaving.`, tone: "error", assignmentId: assignment.id });
     } finally {
       setSubmitting(false);
     }
@@ -380,7 +390,7 @@ function SubmitPanel({ state, dispatch, assignment, progress, submission, messag
   const gradedFloorApplied = submission?.status === "graded" && submission.score != null && submission.score < 80;
 
   return (
-    <Panel title="Submit for grading" subtitle="You may resubmit; every version is kept and the newest one is graded">
+    <Panel title="Submit for grading" subtitle={restriction || "You can resubmit. Every version is kept and the newest one is graded."}>
       <div className="submission-box">
         {submission?.reflection != null && (
           <section aria-label="Submission receipt" className="feedback-card">
@@ -409,12 +419,12 @@ function SubmitPanel({ state, dispatch, assignment, progress, submission, messag
         )}
         {syncError && (
           <InlineAlert tone="danger" title="Cloud save needs attention before submitting">
-            <p>Your draft is safely kept in this browser. Clicking Submit will retry saving your workspace first, or you can download a backup copy now.</p>
+            <p>Keep this page open. Submit will retry saving your workspace first. You can also download a backup copy now.</p>
           </InlineAlert>
         )}
         <div className="submission-actions">
           <span>{wordCount(text)} words · {text.trim().length} / 10,000 characters (150 minimum){progress.complete ? "" : " · complete every required action first"}</span>
-          <button type="button" className="primary" disabled={!progress.complete || submitting || readOnly || text.trim().length < 150} onClick={requestSubmit}>
+          <button type="button" className="primary" disabled={!!restriction || !progress.complete || submitting || readOnly || text.trim().length < 150} onClick={requestSubmit}>
             {submitting ? "Submitting…" : submission ? "Resubmit assignment" : "Submit assignment"}
           </button>
         </div>
@@ -452,26 +462,22 @@ function SubmitPanel({ state, dispatch, assignment, progress, submission, messag
   );
 }
 
-function ResetPanel({ state, assignment, readOnly, replaceWorkspace, commitServerState, refreshCourseData, setMessage }: Props & {
+function ResetPanel({ state, assignment, readOnly, saveReplacement, refreshCourseData, setMessage }: Props & {
   assignment: CourseAssignment;
   setMessage: (message: Message) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
 
   async function resetAssignment() {
-    setConfirm(false);
     try {
       const next = scopedReset(state, assignment, "learner");
-      const result = await postJson<{ resetAt?: string; progress: ProgressRow[] }>("/api/course/reset", { scope: "assignment", assignmentId: assignment.id, workspace: next });
-      if (commitServerState) {
-        commitServerState(next, result.resetAt ?? null, `Reset ${assignment.id}. Signed notes and other assignments were kept.`);
-      } else {
-        replaceWorkspace(next, `Reset ${assignment.id}. Signed notes and other assignments were kept.`);
-      }
+      await saveReplacement(next, "assignment", `Reset ${assignment.id}. Signed notes and other assignments were kept.`, assignment.id);
       await refreshCourseData().catch(() => undefined);
       setMessage({ text: `${assignment.id} was reset. Earlier evidence for this assignment no longer counts; your submissions are unchanged.`, tone: "success", assignmentId: assignment.id });
     } catch (error) {
       setMessage({ text: error instanceof Error ? error.message : "Reset failed.", tone: "error", assignmentId: assignment.id });
+    } finally {
+      setConfirm(false);
     }
   }
 

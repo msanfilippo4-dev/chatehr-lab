@@ -1,3 +1,4 @@
+import { assignmentWindow } from "@/lib/assignment-window";
 import { computeProgress } from "@/lib/progress";
 import { SubmitBodySchema } from "@/lib/schemas/api";
 import { createCourseAdminClient } from "@/lib/server/course-db";
@@ -21,14 +22,9 @@ export async function POST(request: Request) {
     const assignment = effective.assignments.find((item) => item.id === body.assignmentId);
     if (!assignment || assignment.releaseState === "hidden") throw new ApiError(403, "This assignment is not open for submission.", "NOT_RELEASED");
     const release = effective.releases.find((row) => row.assignment_id === assignment.id);
-    const now = Date.now();
-    if (release?.release_at && Date.parse(release.release_at) > now) throw new ApiError(403, "This assignment has not been released yet.", "NOT_RELEASED");
-    const late = Boolean(assignment.dueAt && Date.parse(assignment.dueAt) < now);
-    if (
-      assignment.releaseState === "closed"
-      || (release?.close_at && Date.parse(release.close_at) < now)
-      || (late && release?.accept_late === false)
-    ) {
+    const { upcoming, late, closed } = assignmentWindow(assignment, release);
+    if (upcoming) throw new ApiError(403, "This assignment has not been released yet.", "NOT_RELEASED");
+    if (closed) {
       throw new ApiError(403, "This assignment is closed. Contact the instructor if you need an extension.", "CLOSED");
     }
 

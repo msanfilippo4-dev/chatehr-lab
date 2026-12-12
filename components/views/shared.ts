@@ -18,6 +18,7 @@ export interface ViewProps {
   navigate: (target: NavTarget) => void;
   /** Chart tab requested by the URL (Patients view). */
   chartTab?: string;
+  assignmentId?: string;
 }
 
 export function nowIso() {

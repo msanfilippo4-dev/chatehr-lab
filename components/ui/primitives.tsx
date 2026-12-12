@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, cloneElement, isValidElement, useEffect, useId, useRef, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 export function Panel({ title, subtitle, children, className = "", actions }: { title: string; subtitle?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
   return (
@@ -110,6 +110,7 @@ export function SimulationBadge({ children = "Teaching simulation" }: { children
 export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", danger = false, onConfirm, onCancel }: { open: boolean; title: string; body: ReactNode; confirmLabel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -117,13 +118,18 @@ export function ConfirmDialog({ open, title, body, confirmLabel = "Confirm", dan
     if (!open && dialog.open) dialog.close();
   }, [open]);
   return (
-    <dialog ref={ref} className="confirm-dialog" onCancel={(event) => { event.preventDefault(); onCancel(); }} aria-labelledby={titleId}>
-      <form method="dialog" onSubmit={(event) => { event.preventDefault(); onConfirm(); }}>
+    <dialog ref={ref} className="confirm-dialog" onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }} aria-labelledby={titleId}>
+      <form method="dialog" onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        setBusy(true);
+        try { await onConfirm(); } finally { setBusy(false); }
+      }}>
         <h2 id={titleId}>{title}</h2>
         <div className="confirm-body">{body}</div>
         <div className="button-row">
-          <button type="button" onClick={onCancel} autoFocus={danger}>Cancel</button>
-          <button type="submit" className={danger ? "danger-button" : "primary"} autoFocus={!danger}>{confirmLabel}</button>
+          <button type="button" disabled={busy} onClick={onCancel} autoFocus={danger}>Cancel</button>
+          <button type="submit" disabled={busy} className={danger ? "danger-button" : "primary"} autoFocus={!danger}>{busy ? "Working…" : confirmLabel}</button>
         </div>
       </form>
     </dialog>

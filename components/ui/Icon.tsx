@@ -1,5 +1,6 @@
 /** Small stroke icons (24-unit grid) used in the navigation rail and headers. */
 const PATHS: Record<string, string> = {
+  presentation: "M3 4h18M5 4v12h14V4M12 16v5m-4 0 4-5 4 5M8 12l3-3 2 2 3-4",
   home: "M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10",
   chart: "M7 3.5h7l4 4V20.5H7zM14 3.5V8h4M9.5 12h6M9.5 15.5h6",
   inbox: "M3.5 13.5 6 5h12l2.5 8.5v5h-17zM3.5 13.5H9l1 2h4l1-2h5.5",

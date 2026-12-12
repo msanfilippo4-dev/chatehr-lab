@@ -103,6 +103,9 @@ class FakeQuery {
   }
 
   private uniqueViolation(candidate: Row, ignore?: Row): DbError {
+    if (this.table === "ehr_user_workspaces" && this.db.rows(this.table).some(row => row.email === candidate.email)) {
+      return { code: "23505", message: "duplicate workspace" };
+    }
     if (this.table !== "ehr_quiz_attempts") return null;
     for (const row of this.db.rows(this.table)) {
       if (row === ignore) continue;
@@ -134,12 +137,12 @@ class FakeQuery {
       const conflict = this.uniqueViolation(row);
       if (conflict) return { data: null, error: conflict };
       rows.push(row);
-      return { data: this.returning ? [row] : null, error: null };
+      return { data: this.returning ? this.single ? row : [row] : null, error: null };
     }
     if (this.op === "update") {
       const targets = rows.filter((row) => this.matches(row));
       for (const row of targets) Object.assign(row, this.payload);
-      return { data: this.returning ? targets.map((row) => ({ id: row.id })) : null, error: null };
+      return { data: this.returning ? targets.map((row) => ({ ...row })) : null, error: null };
     }
     if (this.op === "upsert") {
       const existing = rows.find((row) => this.conflict.every((column) => row[column] === this.payload![column]));

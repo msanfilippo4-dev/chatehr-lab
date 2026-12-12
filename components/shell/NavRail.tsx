@@ -3,10 +3,12 @@
 import type { MouseEvent } from "react";
 import { Icon, VIEW_ICONS } from "@/components/ui/Icon";
 import type { View } from "@/lib/config/defaults";
-import { hrefFor, NAV_GROUPS, ROLE_BLURBS } from "@/lib/navigation";
+import { hrefFor, NAV_GROUPS, PATIENT_VIEWS, ROLE_BLURBS } from "@/lib/navigation";
 import type { Role } from "@/lib/types";
 
 interface Props {
+  patientId: string;
+  assignment?: string;
   role: Role;
   view: View;
   visible: View[];
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** Grouped left navigation. Links carry real URLs so they can be opened in a new tab. */
-export function NavRail({ role, view, visible, counts, open, onNavigate }: Props) {
+export function NavRail({ role, patientId, assignment, view, visible, counts, open, onNavigate }: Props) {
   function follow(event: MouseEvent<HTMLAnchorElement>, target: View) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
@@ -24,7 +26,7 @@ export function NavRail({ role, view, visible, counts, open, onNavigate }: Props
   }
 
   return (
-    <nav className={`nav-rail${open ? " open" : ""}`} aria-label="FordMS EHR modules">
+    <nav id="module-nav" className={`nav-rail${open ? " open" : ""}`} aria-label="FordMS EHR modules">
       <div className="rail-role">
         <span>Working as</span>
         <strong>{role}</strong>
@@ -40,7 +42,7 @@ export function NavRail({ role, view, visible, counts, open, onNavigate }: Props
               {items.map((item) => (
                 <li key={item}>
                   <a
-                    href={hrefFor({ view: item, role })}
+                    href={hrefFor({ view: item, role, patient: PATIENT_VIEWS.has(item) ? patientId : undefined, assignment })}
                     className={view === item ? "active" : ""}
                     aria-current={view === item ? "page" : undefined}
                     onClick={(event) => follow(event, item)}
@@ -53,10 +55,14 @@ export function NavRail({ role, view, visible, counts, open, onNavigate }: Props
               ))}
               {group.label === "Course" && (
                 <>
-                  <li><a href="/slides"><Icon name="book" /><span className="rail-label">Final class slides</span></a></li>
+                  <li><a href="/slides"><Icon name="presentation" /><span className="rail-label">Final class slides</span></a></li>
                   <li><a href="/ehrgo"><Icon name="book" /><span className="rail-label">EHR Go materials</span></a></li>
-                  <li><a href="/crescent"><Icon name="book" /><span className="rail-label">Crescent Health case</span></a></li>
+                  <li><a href="/crescent"><Icon name="note" /><span className="rail-label">Crescent Health case</span></a></li>
                   <li><a href="/grades"><Icon name="grade" /><span className="rail-label">Grades to date</span></a></li>
+                  <li><a href="/lab-solutions"><Icon name="flask" /><span className="rail-label">Worked lab solutions</span></a></li>
+                  <li><a href="/final"><Icon name="chart" /><span className="rail-label">Final project brief</span></a></li>
+                  <li><a href="/peer-feedback"><Icon name="message" /><span className="rail-label">Peer feedback</span></a></li>
+                  <li><a href="/spring-poll"><Icon name="calendar" /><span className="rail-label">Spring poll</span></a></li>
                 </>
               )}
             </ul>

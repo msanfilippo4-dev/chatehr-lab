@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { postJson } from "@/lib/api";
+import { apiFetch, ClientApiError, postJson } from "@/lib/api";
 import { loadBrowserCopy, normalizeState, recoveryChoice, writeBrowserCopy, type BrowserCopy } from "@/lib/db";
 import { buildInitialState } from "@/lib/seed";
 import { ehrReducer, type ActionMeta, type WorkspaceAction } from "@/lib/store/reducer";
@@ -19,7 +19,8 @@ interface Options {
   hydrateKey: string;
   cloudSavedAt: string | null;
   resetAt: string | null;
-  onProgress: (rows: ProgressRow[]) => void;
+  onProgress: (rows: ProgressRow[], workspace: EHRState, savedAt: string) => void;
+  onConflict: () => Promise<unknown>;
 }
 
 export function makeId(prefix: string) {
@@ -62,10 +63,16 @@ export function useWorkspace(options: Options) {
   const hasUnsavedRef = useRef(false);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryAttempt = useRef(0);
+  const localRevision = useRef("");
+  const [saving, setSaving] = useState(false);
+  const replacing = useRef<EHRState | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const localQueue = useRef<Promise<unknown>>(Promise.resolve());
   const write = useCallback((account: string, copy: BrowserCopy, ack = false) => {
-    const job = localQueue.current.then(() => writeBrowserCopy(account, copy, ack));
+    const job = localQueue.current.then(async () => {
+      await writeBrowserCopy(account, copy, ack);
+      if (!ack) localRevision.current = copy.revision;
+    });
     localQueue.current = job.catch(() => undefined);
     return job;
   }, []);
@@ -86,6 +93,8 @@ export function useWorkspace(options: Options) {
     let cancelled = false;
     const { cloudWorkspace: cloud, cloudSavedAt, resetAt, readOnly: preview } = source.current;
     clearTimers();
+    currentCopy.current = null;
+    replacing.current = null;
     setReady(false);
     setConflict(null);
     setSyncError(null);
@@ -114,12 +123,12 @@ export function useWorkspace(options: Options) {
 
   // Keep clean tabs synchronized when another tab saves newer cloud state, and warn rather than clobbering if both tabs edited.
   useEffect(() => {
-    if (!ready || loadedKey !== key || !enabled || readOnly || conflict) return;
+    if (!ready || loadedKey !== key || !enabled || readOnly || conflict || saving) return;
     const cloud = options.cloudWorkspace;
     const cloudSavedAt = options.cloudSavedAt;
-    if (!cloud || !cloudSavedAt || !savedAt.current) return;
+    if (!cloud || !cloudSavedAt) return;
     const incomingMs = Date.parse(cloudSavedAt);
-    const localMs = Date.parse(savedAt.current);
+    const localMs = savedAt.current ? Date.parse(savedAt.current) : 0;
     if (Number.isNaN(incomingMs) || Number.isNaN(localMs) || incomingMs <= localMs) return;
     let normalized: EHRState;
     try {
@@ -127,7 +136,10 @@ export function useWorkspace(options: Options) {
     } catch {
       return;
     }
-    if (!hasUnsavedRef.current) {
+    // A remote refresh and an edit can land in the same render. Never autosave
+    // the outgoing render while switching to the incoming server state.
+    replacing.current = normalized;
+    if (!hasUnsavedRef.current && state === clean.current) {
       savedAt.current = cloudSavedAt;
       clean.current = normalized;
       currentCopy.current = null;
@@ -135,7 +147,9 @@ export function useWorkspace(options: Options) {
       setStorage({ message: `Synced newer changes from another tab at ${new Date(cloudSavedAt).toLocaleTimeString()}.`, tone: "ok" });
       return;
     }
-    const unsavedCopy = currentCopy.current ?? { workspace: state, revision: crypto.randomUUID(), baseSavedAt: savedAt.current, pending: true };
+    const unsavedCopy = currentCopy.current?.workspace === state ? currentCopy.current
+      : { workspace: state, revision: crypto.randomUUID(), baseSavedAt: savedAt.current, pending: true };
+    if (unsavedCopy !== currentCopy.current) void write(owner, unsavedCopy).catch(() => undefined);
     clearTimers();
     savedAt.current = cloudSavedAt;
     clean.current = normalized;
@@ -143,44 +157,64 @@ export function useWorkspace(options: Options) {
     rawDispatch({ type: "replace", state: normalized, meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
     setConflict(unsavedCopy);
     setStorage({ message: "Newer work was saved in another tab or browser. Choose which copy to keep.", tone: "error" });
-  }, [clearTimers, conflict, enabled, key, loadedKey, options.cloudSavedAt, options.cloudWorkspace, owner, readOnly, ready, state]);
+  }, [clearTimers, conflict, enabled, key, loadedKey, options.cloudSavedAt, options.cloudWorkspace, owner, readOnly, ready, saving, state, write]);
 
-  const sync = useCallback((copy: BrowserCopy) => {
+  const sync = useCallback((copy: BrowserCopy, leaving = false) => {
     const job = queue.current.then(async () => {
-      const payload = await postJson<{ savedAt: string; progress: ProgressRow[] }>("/api/course/sync", { workspace: copy.workspace });
-      await write(owner, { ...copy, pending: false, baseSavedAt: payload.savedAt }, true).catch(() => undefined);
-      if (currentCopy.current === copy) {
+      if (currentCopy.current !== copy || readOnlyRef.current) throw new Error("The workspace changed. Try again with the latest copy.");
+      if (!hasUnsavedRef.current && savedAt.current) return { savedAt: savedAt.current };
+      const body = JSON.stringify({ workspace: copy.workspace, baseSavedAt: savedAt.current });
+      setSaving(true);
+      try {
+        const payload = await apiFetch<{ savedAt: string; progress: ProgressRow[] }>("/api/course/sync", {
+          method: "POST", body, keepalive: leaving && new Blob([body]).size < 60_000,
+        });
+        if (!payload.savedAt || !Array.isArray(payload.progress)) throw new Error("The course server did not confirm the save.");
+        // Advance the baseline even if the learner typed during this request.
+        // Acknowledging an older revision must never mark a newer edit clean.
+        const latest = currentCopy.current;
+        if (!latest || readOnlyRef.current || source.current.owner !== owner) return payload;
         savedAt.current = payload.savedAt;
         clean.current = copy.workspace;
-        hasUnsavedRef.current = false;
-        setHasUnsavedChanges(false);
-        setSyncError(null);
-        retryAttempt.current = 0;
-        if (retryTimer.current) {
-          clearTimeout(retryTimer.current);
+        latest.baseSavedAt = payload.savedAt;
+        const pending = latest !== copy;
+        void write(owner, { ...latest, pending }, true).catch(() => undefined);
+        if (!pending) {
+          hasUnsavedRef.current = false;
+          setHasUnsavedChanges(false);
+          setSyncError(null);
+          retryAttempt.current = 0;
+          if (retryTimer.current) clearTimeout(retryTimer.current);
           retryTimer.current = null;
+          onProgress(payload.progress, copy.workspace, payload.savedAt);
+          setStorage({ message: `Saved to your Fordham course account at ${new Date(payload.savedAt).toLocaleTimeString()}.`, tone: "ok" });
         }
-        onProgress(payload.progress);
-        setStorage({ message: `Saved to your Fordham course account at ${new Date(payload.savedAt).toLocaleTimeString()}.`, tone: "ok" });
+        return payload;
+      } catch (error) {
+        if (error instanceof ClientApiError && error.code === "WORKSPACE_CONFLICT") {
+          await source.current.onConflict().catch(() => undefined);
+        }
+        throw error;
+      } finally {
+        setSaving(false);
       }
-      return payload;
     });
     queue.current = job.catch(() => undefined);
     return job;
   }, [onProgress, owner, write]);
 
-  const runSyncWithRecovery = useCallback((copy: BrowserCopy, localSavedRef: { current: boolean }) => {
-    void sync(copy).catch((caught) => {
+  const runSyncWithRecovery = useCallback((copy: BrowserCopy, leaving = false) => {
+    void sync(copy, leaving).catch((caught) => {
       if (currentCopy.current !== copy) return;
       const reason = caught instanceof Error ? caught.message : "Unable to reach the course server.";
       setSyncError(reason);
       setStorage({
-        message: localSavedRef.current
+        message: localRevision.current === copy.revision
           ? "Cloud save failed. A recovery copy is saved in this browser."
           : "Cloud save failed. Export your workspace before leaving this page.",
         tone: "error",
       });
-      if (retryAttempt.current < 3) {
+      if (retryAttempt.current < 3 && !(caught instanceof ClientApiError && caught.status === 409)) {
         const delayMs = [5000, 15000, 30000][retryAttempt.current] ?? 30000;
         retryAttempt.current += 1;
         if (retryTimer.current) clearTimeout(retryTimer.current);
@@ -188,7 +222,7 @@ export function useWorkspace(options: Options) {
           retryTimer.current = null;
           if (currentCopy.current === copy && !readOnlyRef.current) {
             setStorage({ message: "Retrying cloud save…", tone: "busy" });
-            runSyncWithRecovery(copy, localSavedRef);
+            runSyncWithRecovery(copy);
           }
         }, delayMs);
       }
@@ -196,19 +230,20 @@ export function useWorkspace(options: Options) {
   }, [sync]);
 
   useEffect(() => {
+    if (replacing.current && state !== replacing.current) return;
+    replacing.current = null;
     if (!ready || loadedKey !== key || !enabled || readOnly || conflict || state === clean.current) return;
     const copy: BrowserCopy = { workspace: state, revision: crypto.randomUUID(), baseSavedAt: savedAt.current, pending: true };
     currentCopy.current = copy;
     hasUnsavedRef.current = true;
     setHasUnsavedChanges(true);
-    const localSavedRef = { current: false };
-    void write(owner, copy).then(() => { localSavedRef.current = true; }).catch(() => undefined);
+    void write(owner, copy).catch(() => undefined);
     setStorage({ message: "Saving to your Fordham course account…", tone: "busy" });
     clearTimers();
     retryAttempt.current = 0;
     syncTimer.current = setTimeout(() => {
       syncTimer.current = null;
-      runSyncWithRecovery(copy, localSavedRef);
+      runSyncWithRecovery(copy);
     }, 900);
     return () => { clearTimers(); };
   }, [clearTimers, conflict, enabled, key, loadedKey, owner, readOnly, ready, runSyncWithRecovery, state, write]);
@@ -221,22 +256,15 @@ export function useWorkspace(options: Options) {
       if (!pending || !hasUnsavedRef.current || conflict) return;
       retryAttempt.current = 0;
       setStorage({ message: "Connection restored. Saving to your Fordham course account…", tone: "busy" });
-      runSyncWithRecovery(pending, { current: true });
+      runSyncWithRecovery(pending);
     };
     const flushKeepalive = () => {
       const pending = currentCopy.current;
       if (!pending || !hasUnsavedRef.current || conflict || readOnlyRef.current) return;
-      try {
-        const body = JSON.stringify({ workspace: pending.workspace });
-        if (body.length < 60_000) {
-          void fetch("/api/course/sync", {
-            method: "POST",
-            keepalive: true,
-            headers: { "Content-Type": "application/json" },
-            body,
-          }).catch(() => undefined);
-        }
-      } catch { /* Browser copy in IndexedDB/localStorage remains the recovery fallback. */ }
+      if (syncTimer.current) {
+        clearTimers();
+        runSyncWithRecovery(pending, true);
+      }
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flushKeepalive();
@@ -249,17 +277,17 @@ export function useWorkspace(options: Options) {
       window.removeEventListener("pagehide", flushKeepalive);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [conflict, enabled, key, loadedKey, readOnly, ready, runSyncWithRecovery]);
+  }, [clearTimers, conflict, enabled, key, loadedKey, readOnly, ready, runSyncWithRecovery]);
 
   function resolveConflict(useBrowser: boolean) {
     if (!conflict || readOnly) return;
     clearTimers();
     const chosen = useBrowser ? conflict.workspace : state;
+    setSyncError(null);
     if (!useBrowser) {
       clean.current = chosen;
       hasUnsavedRef.current = false;
       setHasUnsavedChanges(false);
-      setSyncError(null);
       void write(owner, { workspace: chosen, revision: crypto.randomUUID(), baseSavedAt: savedAt.current, pending: false }).catch(() => undefined);
       setStorage({ message: "Using your course account workspace.", tone: "ok" });
     } else {
@@ -270,11 +298,6 @@ export function useWorkspace(options: Options) {
     rawDispatch({ type: "replace", state: chosen, meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
     setConflict(null);
   }
-
-  const replace = useCallback((next: EHRState, message?: string) => {
-    rawDispatch({ type: "replace", state: next, meta: { at: new Date().toISOString(), actor: owner, role: roleRef.current, makeId } });
-    if (message) setStorage({ message, tone: "ok" });
-  }, [owner]);
 
   /** Atomically commit a server-persisted workspace (reset/import) without triggering a redundant auto-sync race. */
   const commitServerState = useCallback((next: EHRState, serverSavedAt: string | null, message?: string) => {
@@ -296,16 +319,21 @@ export function useWorkspace(options: Options) {
     clearTimers();
     if (conflict || readOnly || !ready || loadedKey !== key) throw new Error("Choose your workspace before submitting.");
     await localQueue.current;
-    const copy = currentCopy.current?.workspace === state ? currentCopy.current :
-      { workspace: state, revision: crypto.randomUUID(), baseSavedAt: savedAt.current, pending: true };
-    currentCopy.current = copy;
+    if (!hasUnsavedRef.current && clean.current === state && savedAt.current) return { savedAt: savedAt.current };
+    const copy = currentCopy.current;
+    if (!copy || copy.workspace !== state) throw new Error("Your workspace has changed. Check your latest work and retry.");
     setStorage({ message: "Saving to your Fordham course account…", tone: "busy" });
     try {
-      return await sync(copy);
+      const result = await sync(copy);
+      if (currentCopy.current !== copy) throw new Error("Your workspace has changed. Check your latest work and retry.");
+      return result;
     } catch (caught) {
+      if (currentCopy.current !== copy) throw caught;
       const reason = caught instanceof Error ? caught.message : "Unable to reach the course server.";
       setSyncError(reason);
-      setStorage({ message: "Cloud save failed. A recovery copy is saved in this browser.", tone: "error" });
+      setStorage({ message: localRevision.current === copy.revision
+        ? "Cloud save failed. A recovery copy is saved in this browser."
+        : "Cloud save failed. Export your workspace before leaving this page.", tone: "error" });
       throw caught;
     }
   }, [clearTimers, conflict, key, loadedKey, readOnly, ready, state, sync]);
@@ -316,11 +344,24 @@ export function useWorkspace(options: Options) {
     await flushSync().catch(() => undefined);
   }, [conflict, flushSync, key, loadedKey, readOnly, ready]);
 
+  const saveReplacement = useCallback(async (next: EHRState, scope: "assignment" | "import" | "all", message: string, assignmentId?: string) => {
+    const { savedAt: baseSavedAt } = await flushSync();
+    const result = await postJson<{ resetAt: string; progress: ProgressRow[] }>("/api/course/reset", {
+      scope, assignmentId, workspace: next, baseSavedAt,
+    });
+    if (!result.resetAt || !Array.isArray(result.progress)) throw new Error("The course server did not confirm the change.");
+    if (source.current.owner !== owner || readOnlyRef.current || hasUnsavedRef.current || clean.current !== state) {
+      await source.current.onConflict();
+      throw new Error("Your workspace changed during this request. Review your latest work before continuing.");
+    }
+    commitServerState(next, result.resetAt, message);
+    onProgress(result.progress, next, result.resetAt);
+  }, [commitServerState, flushSync, onProgress, owner, state]);
+
   return {
     state,
     dispatch,
-    replace,
-    commitServerState,
+    saveReplacement,
     ready: ready && loadedKey === key,
     conflict,
     resolveConflict,
