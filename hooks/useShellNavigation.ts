@@ -19,7 +19,7 @@ interface Options {
   onOpenChart: (patientId: string) => void;
 }
 
-interface NavState { role: Role; view: View; patientId: string; chartTab?: string; assignment?: string }
+interface NavState { role: Role; view: View; patientId: string; chartTab?: string; item?: string; assignment?: string }
 
 /**
  * Role, view, patient, and chart tab for the shell, kept in sync with the URL.
@@ -46,13 +46,14 @@ export function useShellNavigation({ initialView, viewsFor, isStaff, onOpenChart
     const patientId = target.patient ?? current.patientId;
     const chartTab = view === "Patients" ? target.tab : undefined;
     const assignment = target.assignment ?? (view === "Assignments" && mode === "none" ? undefined : current.assignment);
-    const next: NavState = { role, view, patientId, chartTab, assignment };
+    const item = view === "In Basket" ? target.item : undefined;
+    const next: NavState = { role, view, patientId, chartTab, item, assignment };
     navRef.current = next;
     setNav(next);
     if (recordOpen && view === "Patients" && target.patient) onOpenChart(target.patient);
     if (mode === "none" || typeof window === "undefined") return;
     const showPatient = PATIENT_VIEWS.has(view) || Boolean(target.patient);
-    const url = hrefFor({ view, role, patient: showPatient ? patientId : undefined, tab: chartTab, assignment });
+    const url = hrefFor({ view, role, patient: showPatient ? patientId : undefined, tab: chartTab, item, assignment });
     if (`${window.location.pathname}${window.location.search}` === url) return;
     if (mode === "push") {
       window.history.pushState(null, "", url);
