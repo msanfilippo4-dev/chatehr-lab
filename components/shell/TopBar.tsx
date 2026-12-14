@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import CourseTerms from "@/components/CourseTerms";
+import type { Term } from "@/lib/course-terms";
+import type { View } from "@/lib/config/defaults";
 import { Icon } from "@/components/ui/Icon";
 import { ROLE_BLURBS } from "@/lib/navigation";
 import { initials, matchesPatient, formatDob } from "@/lib/patient";
 import type { CourseRole, Patient, Role } from "@/lib/types";
 
 interface Props {
+  view: View;
   name: string;
   email: string;
   courseRole: CourseRole;
@@ -48,6 +52,7 @@ export function TopBar(props: Props) {
             {roles.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
+        {props.view !== "Quizzes" && <StudyHelp view={props.view} />}
         <WorkspaceMenu {...props} />
         <div className="account-chip" title={`${email} · ${courseRole} · config v${configVersion}`}>
           <span className="avatar" aria-hidden="true">{initials(name) || "FL"}</span>
@@ -172,4 +177,45 @@ function PatientSearch({ patients, onOpen, disabled }: { patients: Patient[]; on
       {open && search.length >= 2 && !matches.length && <p className="search-results no-matches" role="status">No patients found. Check the name, MRN, or birth date.</p>}
     </div>
   );
+}
+
+const suggested: Partial<Record<View,Term[]>> = {
+  Worklist:["workflow","encounter","mrn","loop","pool"],
+  Assignments:["workflow","ehr","mrn","ticket","validate"],
+  Schedule:["encounter","mrn","dob","portal"],
+  Registration:["mrn","mpi","dob","merge","him"],
+  MPI:["mpi","mrn","dob","merge","him"],
+  Patients:["mrn","encounter","field","provenance","reconcile"],
+  Encounter:["encounter","soap","amendment","provenance"],
+  "Orders & Results":["cpoe","cds","final","ack","loop"],
+  Portal:["portal","proxy","pool","escalate"],
+  HIE:["hie","provenance","reconcile","fhir","interop"],
+  Analytics:["day","numerator","denominator","override","validate"],
+  "Query Studio":["cohort","denominator","numerator","missing","stratify","sql"],
+  "AI Review":["draft","provenance","validate","bias","balance"],
+  Implementation:["live","bcma","downtime","balance","rollback"],
+  "Audit Review":["audit","access","privacy","him","downtime"],
+  eMAR:["emar","bcma","override","escalate"],
+  Flowsheets:["flowsheet","news","escalate","field"],
+  "In Basket":["pool","final","ack","escalate","loop"],
+  Billing:["claim","cpt","icd","scrubber","denial"],
+  Tickets:["ticket","root","build","workflow","validate"],
+};
+
+function StudyHelp({view}:{view:View}) {
+  const modal=useRef<HTMLDialogElement>(null);
+  const [open,setOpen]=useState(false);
+  return <>
+    <button type="button" className="term-trigger" aria-label="Course terms" aria-haspopup="dialog"
+      onClick={()=>{modal.current?.showModal();setOpen(true);}}>Terms</button>
+    <dialog ref={modal} className="term-drawer" aria-labelledby="term-heading"
+      onClose={()=>setOpen(false)} onKeyDown={e=>{
+        e.stopPropagation();
+        if (e.key === "Escape") { e.preventDefault(); modal.current?.close(); }
+      }}>
+      <div><h2 id="term-heading">Course terms</h2>
+        <button type="button" onClick={()=>modal.current?.close()}>Close</button></div>
+      {open && <CourseTerms suggested={suggested[view] ?? ["ehr","workflow","mrn"]} label={view}/>}
+    </dialog>
+  </>;
 }

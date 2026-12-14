@@ -23,7 +23,7 @@ export function MPIWorkbench(props: ViewProps) {
       <PageHeader
         eyebrow="Health information management"
         title="MPI identity workbench"
-        subtitle="Potential duplicate records need human adjudication. Compare several identifiers, document uncertainty, and never merge on name alone."
+        subtitle="Do these records belong to one person? Compare the identifiers and document what you still need to verify."
         actions={<SimulationBadge />}
       />
       {!active && <Panel title="MPI identity workbench"><p className="empty">No identity reviews are available.</p></Panel>}
@@ -128,7 +128,7 @@ function ComparePanel({ dispatch, selectPatient, readOnly, active, first, second
           <p className="form-message success">Decision recorded {active.decidedAt ? new Date(active.decidedAt).toLocaleString() : ""}: {active.decision}</p>
         )}
       </div>
-      <Tip>Ask whether your decision could be undone safely if you are wrong. A wrong merge mixes two people&apos;s allergies and results; a deferred merge only costs a verification call.</Tip>
+      <Tip>A mistaken merge can put another person’s allergy in the chart. A duplicate can hide a result. Flag unresolved conflicts for the health information management (HIM) team.</Tip>
     </Panel>
   );
 }

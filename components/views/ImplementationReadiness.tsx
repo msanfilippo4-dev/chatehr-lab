@@ -33,7 +33,7 @@ export function ImplementationReadiness(props: ViewProps) {
       <PageHeader
         eyebrow="Go-live readiness"
         title="Implementation readiness board"
-        subtitle="Evidence-based preparation for the barcode medication administration (BCMA) go-live on 4 West."
+        subtitle="Is 4 West ready to use barcode medication administration (BCMA)? Check the evidence for each condition before recommending a start date."
         actions={<SimulationBadge />}
       />
       <KpiRow
@@ -145,7 +145,7 @@ function RecommendationPanel({ state, dispatch, readOnly, openHighRisk }: ViewPr
           </div>
         )}
       </div>
-      <Tip>Pair every outcome measure with a balancing measure, and make the rollback trigger a number someone can check on day three.</Tip>
+      <Tip>If scanning improves, check for new problems such as delayed doses. Specify what would prompt a pause and who can call it.</Tip>
     </Panel>
   );
 }

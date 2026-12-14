@@ -54,7 +54,7 @@ export function Tickets({ state, dispatch, navigate, readOnly }: ViewProps) {
       <PageHeader
         eyebrow="Fordham Health service desk"
         title="Analyst tickets"
-        subtitle="You are the clinical informatics analyst. Staff report problems here; triage each one, investigate the evidence in the EHR, and resolve it with a root cause, a fix, and a clear message. Your manager is Dana Okafor."
+        subtitle="You’re the analyst on call. Check who is affected, look for the cause in the chart or report, then tell staff what to do next. Dana Okafor is your manager."
       />
       <KpiRow
         items={[
@@ -230,7 +230,7 @@ function TriageStep({ ticket, dispatch, readOnly }: { ticket: Ticket; dispatch: 
           {message && <p className="form-message error" role="status">{message}</p>}
         </>
       )}
-      <Tip>Classify by impact, not by who is loudest. Anything that could harm a patient today is Safety, and patient safety sets the priority.</Tip>
+      <Tip>Consider what could happen before the next shift. Flag immediate risks to patient safety and use the local escalation process.</Tip>
     </div>
   );
 }

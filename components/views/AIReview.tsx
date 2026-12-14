@@ -103,7 +103,7 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
       <PageHeader
         eyebrow="Informatics · AI safety"
         title="AI draft review"
-        subtitle="Compare every sentence of the AI-drafted visit summary with the source encounter. Classify each sentence and cite the source line that proves it. The signer stays accountable for every word."
+        subtitle="Check each sentence in the draft against the visit record. Label it and cite the relevant line. Flag any claim you cannot verify."
         actions={<SimulationBadge>Scripted simulation</SimulationBadge>}
       />
       <div className="ai-review-grid">
@@ -298,7 +298,7 @@ function ReviewStandard() {
         <li>Look for safety facts the draft leaves out: allergies, new medications, interpreter use.</li>
         <li>Cite the source line for every classification, and record a disposition.</li>
       </ol>
-      <Tip title="Monitoring after release">A drafting tool needs an error rate by class, a review-time measure, a balancing measure such as omitted allergies, and a rollback trigger someone can check weekly.</Tip>
+      <Tip title="Monitoring after release">Track both time saved and errors that reach the chart. For example, how often did a signed summary leave out a known allergy? Decide when to pause the tool.</Tip>
     </section>
   );
 }

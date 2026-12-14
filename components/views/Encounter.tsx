@@ -121,7 +121,7 @@ export function Encounter(props: ViewProps) {
 
   return (
     <div className="encounter-view">
-      <PageHeader eyebrow="Documentation" title="Encounter note" subtitle="Document only what the encounter supplies. Signed notes are immutable; corrections are amendments." actions={<SimulationBadge />} />
+      <PageHeader eyebrow="Documentation" title="Encounter note" subtitle="Use only facts from this visit. To correct a signed note, add an amendment so readers can see the original entry." actions={<SimulationBadge />} />
       <div className="grid two-one">
         <Panel title="SOAP note" subtitle={`${patient.name} · ${SIMULATION_DATE}`}>
           <div className="note-template-bar">
@@ -178,7 +178,7 @@ function ChartEvidence({ patient }: { patient: Patient }) {
   const today = (patient.encounters ?? []).find((item) => item.date === SIMULATION_DATE) ?? (patient.encounters ?? []).at(-1);
   const scripted = patient.id === "PT-001";
   return (
-    <Panel title="Chart evidence" subtitle="Use these facts; do not invent findings">
+    <Panel title="Chart evidence" subtitle="Check the source before adding a finding">
       <dl className="facts">
         <div><dt>Reason for visit</dt><dd>{scripted ? "Follow-up for right shoulder pain after increased lifting at work." : today?.reason ?? "Not recorded"}</dd></div>
         {scripted && <div><dt>Reported</dt><dd>Pain improves with rest. No fall, fever, weakness, or numbness. Mandarin video interpreter used.</dd></div>}
@@ -199,7 +199,7 @@ function ChartEvidence({ patient }: { patient: Patient }) {
 function CosignPanel({ patient, config, dispatch, readOnly, lastSigned }: ViewProps & { lastSigned: NoteVersion | undefined }) {
   const cosigner = config.providers.find((provider) => config.providerRoles.find((role) => role.id === provider.roleId)?.canCosign);
   return (
-    <Panel title="Co-signature" subtitle="A resident, student, or NP note may require attending co-signature">
+    <Panel title="Co-signature" subtitle="Local policy determines which notes need a second signature.">
       {lastSigned ? (
         <div className="stack">
           <p>

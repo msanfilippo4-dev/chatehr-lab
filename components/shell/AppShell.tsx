@@ -277,6 +277,7 @@ function AccountShell({ initialView, auth }: { initialView?: View; auth: ReturnT
     <div className="app-shell">
       <a className="skip-link" href="#practice-ehr-main" onClick={() => document.getElementById("practice-ehr-main")?.focus()}>Skip to main content</a>
       <TopBar
+        view={view}
         name={session?.user?.name ?? "Fordham learner"}
         email={owner}
         courseRole={courseRole}

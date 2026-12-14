@@ -51,7 +51,7 @@ export function OrdersResults(props: ViewProps) {
   const existing = state.orders.filter((order) => order.patientId === patient.id);
   return (
     <div className="orders-view">
-      <PageHeader eyebrow="CPOE" title="Orders & Results" subtitle="Training orders only · Sample results bypass specimen collection and lab processing." actions={<SimulationBadge />} />
+      <PageHeader eyebrow="CPOE" title="Orders & Results" subtitle="Choose an order and check for warnings. FordMS skips specimen collection and lab processing when it generates a sample result." actions={<SimulationBadge />} />
       <div className="grid two-one">
         <OrderList {...props} existing={existing} />
         <OrderEntry key={props.patient.id} {...props} existing={existing} />

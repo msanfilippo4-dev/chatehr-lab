@@ -26,7 +26,7 @@ export function HIEReconciliation(props: ViewProps) {
       <PageHeader
         eyebrow="Interoperability"
         title="HIE reconciliation inbox"
-        subtitle="FHIR-style resources from outside organizations, with provenance, patient-match confidence, and the discrepancy to review."
+        subtitle="Another organization sent this information. Check whose record it is, who sent it and when, then compare it with the local chart."
         actions={<SimulationBadge />}
       />
       <KpiRow
@@ -56,7 +56,7 @@ export function HIEReconciliation(props: ViewProps) {
           return patient ? <ExchangeCard key={item.id} {...props} item={item} patient={patient} /> : null;
         })}
       </div>
-      <Tip>Provenance is part of the data. Record where a value came from and when, so the next clinician can judge it without repeating your work.</Tip>
+      <Tip>An outside medication list shows what another team recorded. Ask whether the patient still takes each medicine before changing the active list.</Tip>
     </div>
   );
 }

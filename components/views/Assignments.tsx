@@ -79,7 +79,7 @@ export function Assignments(props: Props) {
       <PageHeader
         eyebrow="Clinical informatics analyst · Fordham Health"
         title="Assignments"
-        subtitle={`Four FordMS assignments share ${FORDMS_CATEGORY_SHARE}% of the course grade equally. Time estimates are for planning; time spent does not affect your grade. Follow the guide; steps tick off as the EHR records your work.`}
+        subtitle={`Four assignments share ${FORDMS_CATEGORY_SHARE}% of your grade equally. Time estimates are for planning. Checkmarks track your work. Use “Submit for grading” when you’re ready.`}
         actions={<SimulationBadge />}
       />
       <div className="grid assignment-layout">
@@ -320,7 +320,7 @@ function LegacyBrief({ assignment }: { assignment: CourseAssignment }) {
 
 function EvidencePanel({ progress }: { progress: AssignmentProgressResult }) {
   return (
-    <Panel title="Action evidence" subtitle="Each required action is credited once per distinct item (patient, appointment, note, order, ticket…)">
+    <Panel title="Action evidence" subtitle="Repeating the same action on the same item counts once.">
       <div className="evidence-list">
         {progress.requirements.map((requirement, index) => (
           <div className={requirement.complete ? "evidence-complete" : ""} key={`${requirement.action}-${index}`}>

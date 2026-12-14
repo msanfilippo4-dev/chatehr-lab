@@ -166,7 +166,7 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
       <PageHeader
         title="Flowsheets"
         eyebrow="4 West · Vitals, I&O, and early warning score"
-        subtitle="Training score based on NEWS2 Scale 1. Medium and high scores trigger a local screening rule and escalation."
+        subtitle="Enter the observations and check the response they trigger. FordMS uses a training score based on NEWS2 Scale 1 and a local escalation rule."
         actions={(
           <>
             <label className="emar-inpatient">
@@ -234,11 +234,7 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
         </form>
         <LiveEws result={live} hasValues={hasValues} sepsisPositive={liveSepsis.positive} criteria={liveSepsis.criteria} infection={Boolean(suspectedInfection[patient.id])} />
       </div>
-      <Tip>
-        An early warning score only helps if it is documented on time and someone owns the response. The same goes for measures:
-        when Quality reported that fall-risk reassessment dropped after the 9/14 flowsheet change (TKT-1045), check which row
-        the report reads (FS-1180 or FS-2203) before asking nurses to change practice.
-      </Tip>
+      <Tip>A score tells the next nurse what you observed. Record when you escalated a concern, whom you reached and how the patient responded.</Tip>
     </div>
   );
 }

@@ -27,7 +27,7 @@ function unownedMessages(state: EHRState, config: CourseConfig) {
 
 export function Analytics({ state, config }: ViewProps) {
   const [includeNewRow, setIncludeNewRow] = useState(false);
-  const noShows = state.appointments.filter((item) => item.status === "No-show").length;
+  const noShows = state.appointments.filter((item) => item.date <= SIMULATION_DATE && item.status === "No-show").length;
   const scheduled = state.appointments.filter((item) => item.date <= SIMULATION_DATE && item.status !== "Canceled").length;
   const potassium = alertStats.find((item) => item.rule === "ALR-K");
   const sep14 = fallReassessment.find((week) => week.week === "Sep 14") ?? fallReassessment[0];
@@ -37,7 +37,7 @@ export function Analytics({ state, config }: ViewProps) {
       <PageHeader
         eyebrow="Operational and quality reporting"
         title="Analytics"
-        subtitle={`Synthetic operational data for Fordham Health · snapshot ${SIMULATION_DATE}. Every rate shows its numerator and denominator.`}
+        subtitle={`Fordham Health · ${SIMULATION_DATE} · What changed on the unit, and what changed in the report?`}
         actions={<SimulationBadge />}
       />
       <KpiRow
@@ -58,13 +58,13 @@ export function Analytics({ state, config }: ViewProps) {
           <CohortPanel state={state} />
           <Panel title="Data quality checks">
             <ul className="checklist">
-              <li>Define the denominator</li>
-              <li>Confirm units, dates, and the data element the report reads</li>
+              <li>Who was eligible to be counted?</li>
+              <li>Check the dates, units and chart field used in the report.</li>
               <li>Look for missing results and moved documentation</li>
-              <li>Stratify by access and patient characteristics</li>
-              <li>Validate before outreach or corrective action</li>
+              <li>Compare groups, including people who had trouble getting care.</li>
+              <li>Check a sample of charts before contacting patients.</li>
             </ul>
-            <Tip>Prove a number before anyone acts on it. When a measure moves sharply the same week a build changed, check the definition and the data element first.</Tip>
+            <Tip>If the unit changed where nurses chart, compare the report with entries from both before and after the change.</Tip>
           </Panel>
         </div>
       </div>
@@ -73,13 +73,19 @@ export function Analytics({ state, config }: ViewProps) {
 }
 
 function FallPanel({ includeNewRow, onToggle }: { includeNewRow: boolean; onToggle: (value: boolean) => void }) {
+  const week = fallReassessment.find(w => w.week === "Sep 14") ?? fallReassessment[0];
+  const { numerator, rate } = fallRate(week, includeNewRow);
   return (
-    <Panel title="Fall-risk reassessment · 4 West" subtitle="Quality measure behind ticket TKT-1045. The flowsheet build changed on 9/14.">
-      <p className="help analytics-definition"><strong>Report definition:</strong> {FALL_REPORT_DEFINITION}</p>
+    <Panel title="Fall-risk reassessment · 4 West" subtitle="Ticket TKT-1045 · Nurses started using a new row on Sep 14. Try counting it, then compare the same week.">
+      <p className="help analytics-definition"><strong>Original report · </strong> {FALL_REPORT_DEFINITION}</p>
       <label className="analytics-toggle">
         <input type="checkbox" checked={includeNewRow} onChange={(event) => onToggle(event.target.checked)} />
         Include new flowsheet row FS-2203
       </label>
+      <p className="measure-readout" role="status"><strong>Week of Sep 14 · {numerator} of {week.eligiblePatientDays} ({rate}%)</strong>
+        One patient on the unit for one day is a patient-day. The report found a reassessment on {numerator} eligible patient-days
+        {includeNewRow ? ` across both rows (${week.oldRow} + ${week.newRow}).` : " in the original row."}
+      </p>
       <div className="fall-chart" role="img" aria-label={`Weekly fall-risk reassessment rate ${includeNewRow ? "including" : "excluding"} row FS-2203`}>
         {fallReassessment.map((week) => {
           const { rate } = fallRate(week, includeNewRow);
@@ -110,7 +116,7 @@ function FallPanel({ includeNewRow, onToggle }: { includeNewRow: boolean; onTogg
 
 function AlertPanel() {
   return (
-    <Panel title="Top interruptive alerts (7 days)" subtitle="Firing volume and override rate by rule. High override rates usually mean a poorly targeted rule.">
+    <Panel title="Top interruptive alerts (7 days)" subtitle="How often did staff continue past a warning? Review the reasons and patient outcomes before changing a rule.">
       <table className="alert-table">
         <thead>
           <tr><th>Alert</th><th>Rule</th><th>Fired</th><th>Overridden</th><th>Latest value normal</th><th>Note</th></tr>
@@ -140,7 +146,7 @@ function AccessPanel({ state, config }: { state: EHRState; config: CourseConfig 
     [first, "2026-09-22", "1 day"], [first, "2026-09-25", "4 days"], [first, "2026-09-30", "9 days"],
     [second, "2026-09-21", "0 days"], [second, "2026-09-24", "3 days"], [second, "2026-10-02", "11 days"],
   ];
-  const noShows = state.appointments.filter((item) => item.status === "No-show").length;
+  const noShows = state.appointments.filter((item) => item.date <= SIMULATION_DATE && item.status === "No-show").length;
   const scheduled = state.appointments.filter((item) => item.date <= SIMULATION_DATE && item.status !== "Canceled").length;
   return (
     <Panel title="Appointment access" subtitle={`Snapshot date: ${SIMULATION_DATE}`}>
@@ -159,7 +165,7 @@ function CohortPanel({ state }: { state: EHRState }) {
   const highA1c = state.patients.filter((patient) => patient.results.some((result) => result.name === "Hemoglobin A1c" && result.status === "Final" && parseFloat(result.value) >= 8));
   const missing = state.patients.filter((patient) => patient.results.some((result) => result.name === "Hemoglobin A1c" && result.status !== "Final"));
   return (
-    <Panel title="Population cohort" subtitle="Deterministic synthetic data">
+    <Panel title="Population cohort" subtitle="Patients in this simulated workspace">
       <div className="big-number">
         {highA1c.length}
         <small>patients with a final A1c ≥ 8.0% (denominator {state.patients.length})</small>

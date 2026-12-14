@@ -31,7 +31,7 @@ export function Portal(props: ViewProps) {
       <PageHeader
         eyebrow="Patient portal"
         title="Portal messages"
-        subtitle="Every message needs an owner, a category, and a response expectation. Routing rules suggest a pool from keywords."
+        subtitle="Who should respond, and how soon? Check the suggested team against the full message. A keyword can miss urgency."
         actions={<SimulationBadge />}
       />
       <div className="grid two-one">

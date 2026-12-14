@@ -126,7 +126,7 @@ export function Schedule(props: ViewProps) {
         </div>
         <Panel
           title={rescheduleId ? `Reschedule ${rescheduleId}` : "Create appointment"}
-          subtitle="Provider hours, visit durations, and conflict rules come from the course configuration"
+          subtitle="Choose a clinician and visit length. Check for conflicts before booking."
         >
           <form className="form-stack panel-pad" onSubmit={submit}>
             <Field label="Patient">
@@ -169,7 +169,7 @@ export function Schedule(props: ViewProps) {
           <InlineAlert tone="info" title="Access measure">
             <p>The third next available appointment is a steadier access signal than the first opening, which often reflects a cancellation.</p>
           </InlineAlert>
-          <Tip>Reschedule instead of cancel-and-rebook: one appointment ID with a change history keeps no-show and access measures honest.</Tip>
+          <Tip>Use Reschedule when a visit moves. The original appointment and its changes stay together, so one visit doesn’t look like two.</Tip>
         </Panel>
       </div>
     </div>

@@ -59,7 +59,7 @@ export function Billing(props: ViewProps) {
       <PageHeader
         eyebrow="Revenue cycle"
         title="Billing & claims"
-        subtitle="Review charges from completed encounters, clear scrubber edits at the source, submit clean claims, and work denials."
+        subtitle="Match each charge to the visit. Use the scrubber to find errors before sending the claim. Check the payer’s reason for any denial."
         actions={<SimulationBadge />}
       />
       <KpiRow
@@ -232,7 +232,7 @@ function ScrubberPanel({ claim, edits, dispatch, readOnly }: { claim: Claim; edi
       <div className="button-row">
         <button type="button" className="primary" disabled={!clean || readOnly} onClick={() => dispatch({ type: "submitClaim", claimId: claim.id })}>Submit claim</button>
       </div>
-      <Tip>Fix the cause, not just the claim. When the same edit keeps appearing for one provider or order, the fix belongs in the build (order favorites, required fields), with the scrubber as the safety net.</Tip>
+      <Tip>If the same error appears on several claims, check the original order and billing setup. Coding changes need support in the chart.</Tip>
     </section>
   );
 }

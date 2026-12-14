@@ -1,0 +1,11 @@
+.help {display:flex;flex-direction:column;min-height:0;flex:1;color:#243e53;font:14px/1.5 "Segoe UI",Arial,sans-serif;text-align:left}
+.help.help input[type=search] {display:block;font-size:16px;color:#123853;background:#fff;padding:9px 11px;width:calc(100% - 28px);box-sizing:border-box;min-height:42px;flex:none;margin:0 14px;border:1px solid #829db1;border-radius:4px}
+.options {display:flex;align-items:center;justify-content:space-between;padding:7px 14px;gap:4px;border-bottom:1px solid #bbcddc;font-size:13px}
+.options.options button {display:inline-flex;justify-content:center;padding:4px 8px;border:1px solid #aac0d3;background:#fff;border-radius:4px;color:#095d89;font-size:13px;font-weight:600;min-height:34px;white-space:nowrap}
+.options.options button:hover {background:#d9edff;color:#123853}
+.help dl {display:block;background:white;overflow:auto;overscroll-behavior:contain;margin:0;padding:0 16px;min-height:0;scrollbar-gutter:stable}
+.help dl>div {display:block;padding:12px 0;border-bottom:1px solid #d5e0e8}
+.help dt {font-size:15px;font-weight:700;line-height:1.3;color:#0c456e}
+.help dd {margin:4px 0 0;line-height:1.47}
+.help p {padding:0 14px}
+.help :focus-visible {outline:3px solid #1485ba;outline-offset:-3px}

@@ -17,7 +17,7 @@ export function Registration(props: ViewProps) {
       <PageHeader
         eyebrow="Front office"
         title="Registration"
-        subtitle="Search before you create. Every identifier you type is compared with existing records to prevent duplicate charts."
+        subtitle="Search for the patient before creating a chart. Check the name, date of birth and phone number."
         actions={<SimulationBadge />}
       />
       <div className="grid two-one">
@@ -117,7 +117,7 @@ function RegisterPanel({ state, dispatch, config, selectPatient, readOnly }: Vie
         </div>
         {message && <p className={`form-message ${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>{message.text}</p>}
       </form>
-      <Tip>A duplicate chart is cheap to create and expensive to undo: results, allergies, and claims split across two records. Open the existing chart whenever two identifiers match.</Tip>
+      <Tip>Ask the patient to state their name and date of birth. If records look similar or details conflict, pause and follow the identity review process.</Tip>
     </Panel>
   );
 }

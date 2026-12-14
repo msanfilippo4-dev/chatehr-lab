@@ -93,7 +93,7 @@ function EMarForPatient({ state, dispatch, patient, role, selectPatient, makeId,
       <PageHeader
         title="eMAR"
         eyebrow="4 West · Medication administration record"
-        subtitle="Scan the wristband, then the medication. Check dose, route, timing and clinical parameters separately."
+        subtitle="Match the wristband and medication to the order. Check the dose, route, time and any conditions for holding the dose."
         actions={(
           <>
             <label className="emar-inpatient">
@@ -153,10 +153,7 @@ function EMarForPatient({ state, dispatch, patient, role, selectPatient, makeId,
       <MarGrid orders={orders} slots={slots} nowSlot={nowSlot} administrations={todays} selected={dose} readOnly={readOnly} onChoose={choose} />
       <Legend />
       <AdministrationHistory records={administrations} orders={state.marOrders} />
-      <Tip>
-        When the same warning is overridden shift after shift, the scanner is usually right and the process around it is broken.
-        Before blaming the device or the nurses, check what pharmacy stocked in the drawer and how the product was built (TKT-1041).
-      </Tip>
+      <Tip>For repeated scan warnings, compare the package, pharmacy record and barcode mapping. Check the equipment and watch a scan before deciding what caused the problem (TKT-1041).</Tip>
     </div>
   );
 }

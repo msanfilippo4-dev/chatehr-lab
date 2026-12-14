@@ -198,7 +198,7 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
       {item.kind === "AI draft reply"
         ? <Tip>Check the patient, preferred language, medication list and documented plan. Escalate urgent concerns to a clinician. Simulated replies stay in this workspace.</Tip>
         : item.kind === "Result"
-          ? <Tip>Acknowledged is not closed. A result loop closes only when a named person owns the next action and it has a due date.</Tip>
+          ? <Tip>Acknowledging a result records that you saw it. Check who will act, when the patient was reached and where the team recorded the outcome.</Tip>
           : null}
     </div>
   );
