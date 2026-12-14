@@ -4,7 +4,8 @@ import { useState } from "react";
 import { InlineAlert, Panel, SimpleTable, SimulationBadge, Status } from "@/components/ui/primitives";
 import type { CodeEntry } from "@/lib/config/types";
 import { ACTION } from "@/lib/actions";
-import { ageOn, isAbnormal, resultValue } from "@/lib/patient";
+import { NavLink } from "@/components/ui/NavLink";
+import { formatDob, isAbnormal, matchesPatient, resultFlag, resultValue } from "@/lib/patient";
 import type { AuditEvent, NoteVersion, Patient } from "@/lib/types";
 import type { ViewProps } from "./shared";
 
@@ -26,16 +27,28 @@ export function Patients(props: ViewProps) {
   }
 
   return (
-    <div className="grid directory">
+    <div className="grid directory records">
       <PatientDirectory {...props} />
-      <Panel title={patient.name} subtitle={`MRN ${patient.mrn} · DOB ${patient.dob} · ${ageOn(patient.dob)} y · ${patient.pronouns}`}>
+      <Panel className="chart-record" title="Chart review" subtitle={patient.location} actions={<>
+        <NavLink target={{view:"Encounter",patient:patient.id}} navigate={props.navigate} icon="note">Encounter</NavLink>
+        <NavLink target={{view:"Orders & Results",patient:patient.id}} navigate={props.navigate} icon="flask">Orders &amp; Results</NavLink>
+        {state.marOrders.some(o => o.patientId === patient.id) && <NavLink target={{view:"eMAR",role:"Nurse",patient:patient.id}} navigate={props.navigate} icon="pill">eMAR</NavLink>}
+      </>}>
         <DuplicateAlert {...props} />
-        <div className="subtabs" role="tablist" aria-label="Chart sections">
+        <div className="subtabs" role="tablist" onKeyDown={e => {
+          const n = TABS.indexOf(tab);
+          const position = ({ ArrowRight: n+1, ArrowLeft: n-1, Home: 0, End: TABS.length-1 } as Record<string,number>)[e.key];
+          if (position === undefined) return;
+          e.preventDefault();
+          const index = (position + TABS.length) % TABS.length;
+          chooseTab(TABS[index]);
+          e.currentTarget.querySelectorAll("button")[index]?.focus();
+        }} aria-label="Chart sections">
           {TABS.map((item) => (
-            <button key={item} role="tab" aria-selected={tab === item} className={tab === item ? "active" : ""} onClick={() => chooseTab(item)}>{item}</button>
+            <button key={item} role="tab" tabIndex={tab === item ? 0 : -1} aria-selected={tab === item} className={tab === item ? "active" : ""} onClick={() => chooseTab(item)}>{item}</button>
           ))}
         </div>
-        {tab === "Summary" && <SummaryTab patient={patient} />}
+        {tab === "Summary" && <SummaryTab {...props} choose={chooseTab} />}
         {tab === "Problems" && (
           <SimpleTable heads={["Code", "Problem", "Onset", "Status"]} rows={patient.problems.map((item) => [<strong key="c">{item.code}</strong>, item.display, item.onset, item.status ?? "Active"])} />
         )}
@@ -57,8 +70,8 @@ export function Patients(props: ViewProps) {
             rows={patient.vitals.map((item) => [item.date, item.bp, String(item.hr), item.rr ? String(item.rr) : "—", item.temp ?? "—", item.spo2 ? `${item.spo2}%` : "—", item.weight])}
           />
         )}
-        {tab === "Results" && <ResultsTab patient={patient} />}
-        {tab === "Notes" && <NotesTab patient={patient} />}
+        {tab === "Results" && <ResultsTab key={patient.id} {...props} />}
+        {tab === "Notes" && <NotesTab key={patient.id} patient={patient} />}
         {tab === "Encounters" && (
           <SimpleTable
             heads={["Date", "Type", "Provider", "Department", "Reason", "Status"]}
@@ -81,20 +94,20 @@ export function Patients(props: ViewProps) {
 
 function PatientDirectory({ state, dispatch, patient, selectPatient, setView }: ViewProps) {
   const [query, setQuery] = useState("");
-  const filtered = state.patients.filter((item) => `${item.name} ${item.mrn} ${item.dob}`.toLowerCase().includes(query.toLowerCase()));
+  const filtered = state.patients.filter((item) => matchesPatient(item,query));
   return (
-    <Panel title="Patient search" subtitle="Search before creating a record" actions={<button onClick={() => setView("Registration")}>New patient</button>}>
+    <Panel title="Patient search" subtitle={`${filtered.length} of ${state.patients.length} charts`} actions={<button onClick={() => setView("Registration")}>New patient</button>}>
       <input className="search" aria-label="Search patients" placeholder="Name, MRN, or date of birth" value={query} onChange={(event) => setQuery(event.target.value)} />
       <div className="patient-list">
         {!filtered.length && <p className="empty" role="status">No matches. Try another name, MRN, or birth date.</p>}
         {filtered.map((item) => (
           <button
-            className={item.id === patient.id ? "selected" : ""}
+            aria-current={item.id === patient.id ? "true" : undefined} className={item.id === patient.id ? "selected" : ""}
             key={item.id}
             onClick={() => { selectPatient(item.id); dispatch({ type: "openChart", patientId: item.id }); }}
           >
             <strong>{item.name}</strong>
-            <span>{item.mrn} · {item.dob}{item.location ? ` · ${item.location}` : ""}</span>
+            <span>MRN {item.mrn} · {formatDob(item.dob)}{item.location ? ` · ${item.location}` : ""}</span>
             {item.duplicateCandidate && <Status tone="warn">Possible duplicate</Status>}
             {item.registeredAt && <Status tone="info">New</Status>}
           </button>
@@ -121,9 +134,69 @@ function DuplicateAlert({ state, dispatch, patient, setView, readOnly }: ViewPro
   );
 }
 
-function SummaryTab({ patient }: { patient: Patient }) {
+function VitalTrend({ patient }: {patient: Patient}) {
+  const readings = [...patient.vitals].sort((a,b) => a.date.localeCompare(b.date));
+  const latest = readings.at(-1);
+  if (!latest) return <p>No observations recorded.</p>;
+  const points = readings.map(v => ({date:Date.parse(v.date), value:v.hr})).filter(v => Number.isFinite(v.date) && v.value > 0);
+  const first = points[0]?.date;
+  const last = points.at(-1)?.date ?? first;
+  const lo = Math.min(...points.map(v => v.value)), hi = Math.max(...points.map(v => v.value));
+  const xy = points.map(v => [8 + 204*(v.date-first)/(last-first || 1), 45-34*(v.value-lo)/(hi-lo || 1)]);
+  return <>
+    <div className="vital-values">
+      <span>BP <b>{latest.bp || "—"}</b> mmHg</span>
+      <span>HR <b>{latest.hr || "—"}</b> bpm</span>
+      {latest.spo2 && <span>SpO₂ <b>{latest.spo2}%</b></span>}
+      <span>Weight <b>{latest.weight || "—"}</b></span>
+    </div>
+    <small>Chart vitals · {latest.date}</small>
+    {last > first && <figure className="trend">
+      <figcaption>Heart rate · {lo}–{hi} bpm</figcaption>
+      <svg viewBox="0 0 220 56" role="img" aria-label={points.map(v => new Date(v.date).toISOString().slice(0,10) + ", " + v.value + " bpm").join(". ")}>
+        <path stroke="#d5e2eb" d="M0 10H220 M0 28H220 M0 46H220" strokeDasharray="3 3"/>
+        <polyline fill="none" stroke="#137e85" strokeWidth="2" points={xy.map(pair=>pair.join(",")).join(" ")} />
+        {xy.map(([x,y],i)=><circle key={i} cx={x} cy={y} r="3.6" fill="#0e7281" stroke="white"><title>{new Date(points[i].date).toISOString().slice(0,10)} · {points[i].value} bpm</title></circle>)}
+      </svg>
+      <small>{new Date(first).toISOString().slice(0,10)} <span>{new Date(last).toISOString().slice(0,10)}</span></small>
+    </figure>}
+  </>;
+}
+
+function SummaryTab({ patient, choose, state, navigate }: ViewProps & { choose: (tab:Tab)=>void }) {
+  const problems = patient.problems.filter(item=>item.status !== "Resolved");
+  const meds = patient.medications.filter(item=>item.status === "Active" || item.status === "On hold" || item.status === "Needs verification");
+  const results = [...patient.results].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
+  const notices = state.inBasket.filter(i => i.patientId === patient.id && i.kind === "Result" && i.status === "Open");
   return (
-    <div className="summary-grid">
+    <div className="clinical-summary">
+      <section>
+        <button onClick={()=>choose("Results")}>Recent results <span>All results ›</span></button>
+        {notices.map(item => <NavLink key={item.id} target={{view:"In Basket",role:item.pool,item:item.id}} navigate={navigate} icon="inbox"
+          className={item.priority === "Critical" ? "critical-notice" : "review-link"}>{item.subject} · In Basket ›</NavLink>)}
+        {results.map((r,i) => <div className="report-row" key={i}><time>{r.date.slice(5)}</time> {r.name}
+          <b className={isAbnormal(r)?"danger-text":""}>{resultValue(r)} {isAbnormal(r) && r.flag}</b></div>)}
+        {!results.length && <p>No chart results.</p>}
+      </section>
+      <section>
+        <button onClick={()=>choose("Vitals")}>Vital signs <span>History ›</span></button>
+        <VitalTrend patient={patient}/>
+        {patient.location && <NavLink target={{view:"Flowsheets",role:"Nurse",patient:patient.id}} navigate={navigate} icon={null}>See bedside flowsheets</NavLink>}
+      </section>
+      <section>
+        <button onClick={()=>choose("Problems")}>Problem list <span>{problems.length} current ›</span></button>
+        {problems.map((item,i) => <div className="report-row" key={i}><code>{item.code}</code>{item.display}</div>)}
+        {!problems.length && <p>No current problems listed.</p>}
+        <button onClick={()=>choose("Allergies")}>Allergies &amp; intolerances <span>Review ›</span></button>
+        {patient.allergies.map((item,i) => <div key={i} className="report-row">{item.allergen}<b>{item.reaction}</b></div>)}
+        {!patient.allergies.length && <p>No allergy history documented.</p>}
+      </section>
+      <section>
+        <button onClick={()=>choose("Medications")}>Medication list <span>All medications ›</span></button>
+        {meds.map((item,i) => <div className="med-line" key={i}><b>{item.name}</b> · {item.status}<small>{item.sig}</small></div>)}
+        {!meds.length && <p>No current medications listed.</p>}
+      </section>
+      <section><h3>Demographics &amp; coverage</h3>
       <dl className="facts">
         <div><dt>Address</dt><dd>{patient.address}</dd></div>
         <div><dt>Phone</dt><dd>{patient.phone}</dd></div>
@@ -134,18 +207,14 @@ function SummaryTab({ patient }: { patient: Patient }) {
         {patient.proxyAccess?.length ? (
           <div><dt>Proxy access</dt><dd>{patient.proxyAccess.map((proxy) => `${proxy.name} (${proxy.relationship}; ${proxy.scope})`).join("; ")}</dd></div>
         ) : null}
-      </dl>
-      <div>
+      </dl></section>
+      <section>
         <h3>Care team</h3>
         <ul className="care-team">
           {(patient.careTeam ?? []).map((member) => <li key={member.name}><strong>{member.name}</strong><span>{member.role}</span></li>)}
           {!(patient.careTeam ?? []).length && <li className="empty">No care team recorded.</li>}
         </ul>
-        <h3>Clinical snapshot</h3>
-        <p><strong>Problems:</strong> {patient.problems.filter((item) => item.status !== "Resolved").map((item) => item.display).join(", ") || "None recorded"}</p>
-        <p><strong>Medications:</strong> {patient.medications.map((item) => item.name).join(", ") || "None recorded"}</p>
-        <p><strong>Allergies:</strong> {patient.allergies.map((item) => `${item.allergen}${item.reaction ? ` (${item.reaction})` : ""}`).join(", ") || "Not reviewed"}</p>
-      </div>
+      </section>
     </div>
   );
 }
@@ -163,38 +232,47 @@ function AllergiesTab({ patient }: { patient: Patient }) {
           item.verified ?? "—",
         ])}
       />
-      <p className="help chart-help">An allergy is an immune reaction (hives, anaphylaxis) that should block or strongly warn on reordering. An intolerance (nausea, cough) is a side effect that deserves a note but usually not a hard stop.</p>
+      <p className="help chart-help">Verify the substance, symptoms, severity and timing. Record suspected immune reactions separately from intolerances. Both may affect prescribing. Alert behavior depends on the reaction and local rules.</p>
     </>
   );
 }
 
-function ResultsTab({ patient }: { patient: Patient }) {
-  return (
+function ResultsTab({ patient, state, navigate }: ViewProps) {
+  const [mode, setMode] = useState("All");
+  const rows = patient.results.filter(r => mode === "All" || (mode === "Flagged" ? isAbnormal(r) : r.status === "Pending"));
+  return (<>
+    <div className="review-filter"><label>Show <select value={mode} onChange={e=>setMode(e.target.value)}><option>All</option><option>Flagged</option><option>Pending</option></select></label>
+      <span>{rows.length} tests · Ranges supplied by the reporting lab</span></div>
     <table>
       <thead><tr><th>Date</th><th>Test</th><th>Value</th><th>Reference range</th><th>Flag</th><th>Status</th><th>LOINC</th></tr></thead>
       <tbody>
-        {patient.results.map((result, index) => (
+        {rows.map((result, index) => {
+          const routed = state.inBasket.find(i => i.patientId === patient.id && i.result?.name === result.name && i.result.collectedAt.slice(0,10) === result.date && i.result.value === result.value);
+          return (
           <tr key={`${result.name}-${result.date}-${index}`}>
             <td>{result.date}</td>
             <td>{result.name}{result.orderedBy && <small>Ordered by {result.orderedBy}</small>}</td>
             <td className={isAbnormal(result) ? "abnormal" : ""}>{resultValue(result)}</td>
             <td>{result.range ?? "—"}</td>
-            <td>{result.flag ? <Status tone="danger">{result.flag}</Status> : <Status tone="good">Normal</Status>}</td>
-            <td>{result.status}</td>
+            <td>{routed?.priority === "Critical" || isAbnormal(result) ? <Status tone="danger">{routed?.result?.flag ?? resultFlag(result)}</Status> : resultFlag(result)}</td>
+            <td>{result.status}{routed && <NavLink className="text-link small-link" icon={null} navigate={navigate} target={{view:"In Basket",item:routed.id,role:routed.pool}}>In Basket · {routed.status}</NavLink>}</td>
             <td><code>{result.loinc ?? "—"}</code></td>
           </tr>
-        ))}
-        {!patient.results.length && <tr><td colSpan={7} className="empty">No results on file.</td></tr>}
+        );})}
+        {!rows.length && <tr><td colSpan={7} className="empty">No results in this view.</td></tr>}
       </tbody>
-    </table>
+    </table></>
   );
 }
 
 function NotesTab({ patient }: { patient: Patient }) {
+  const [query, setQuery] = useState("");
+  const filtered = patient.notes.filter(n => [n.author,n.kind,n.subjective,n.objective,n.assessment,n.plan,n.amendmentReason].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   if (!patient.notes.length) return <p className="empty chart-help">No notes have been created in this practice workspace.</p>;
   return (
     <div className="timeline">
-      {patient.notes.map((note) => <NoteCard key={note.id} note={note} />)}
+      <div className="review-filter"><input type="search" aria-label="Find in notes" placeholder="Search author, note text or status" value={query} onChange={e => setQuery(e.target.value)}/><span>{filtered.length} of {patient.notes.length} entries</span></div>
+      {filtered.map((note) => <NoteCard key={note.id} note={note} />)}
     </div>
   );
 }
@@ -233,7 +311,7 @@ export function CodeSearch({ patientId, audit, icd, cpt, version, readOnly = fal
   return (
     <div>
       <InlineAlert tone="info" title={`Teaching code list · configuration version ${version}`}>
-        <p>Examples only. {icdVersion} ICD-10-CM applies to dates of service beginning {icd[0]?.effectiveDate ?? "October 1, 2026"}. CPT descriptions are plain-language summaries, not official descriptors. Verify the official code set effective on the date of service.</p>
+        <p>Examples only. {icdVersion} ICD-10-CM applies to dates of service beginning {icd[0]?.effectiveDate ?? "October 1, 2026"}. CPT descriptions are plain-language summaries, not official descriptors. For the September 2026 clinic simulation use FY2026. Select the release in effect for the encounter or inpatient discharge date.</p>
       </InlineAlert>
       {recorded.length > 0 && <p className="form-message success" role="status">Code recorded: {recorded[0].detail}. Return to Assignments to see your completed steps. You do not need to record the same code again.</p>}
       <div className="filter-bar">

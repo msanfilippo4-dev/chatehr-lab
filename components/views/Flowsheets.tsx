@@ -100,7 +100,7 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
       consciousness: monitor.consciousness ?? current.consciousness,
       pain: monitor.pain !== undefined ? String(monitor.pain) : current.pain,
     }));
-    setMessage(null);
+    setMessage({ text: "Simulation includes monitor data and a nurse assessment of pain, consciousness and oxygen use. Verify the values before filing.", tone: "success" });
   }
 
   function fileTime(): string {
@@ -117,8 +117,13 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
 
   function file(event: FormEvent) {
     event.preventDefault();
-    if (!hasValues || live.missing.length > 3) {
-      setMessage({ text: "Document at least temperature, heart rate, blood pressure, respiratory rate, and SpO2 before filing.", tone: "error" });
+    if (!hasValues || live.missing.length || vitals.dbp == null) {
+      setMessage({ text: "Record temperature, heart rate, both blood pressure values, respiratory rate, SpO2 and consciousness before filing.", tone: "error" });
+      return;
+    }
+    if (vitals.sbp! <= vitals.dbp || vitals.spo2! > 100 || (vitals.pain ?? 0) > 10 ||
+        [vitals.rr,vitals.hr,vitals.temp,vitals.dbp,vitals.spo2,vitals.pain,vitals.intake,vitals.output].some(n => n != null && (!Number.isFinite(n) || n < 0))) {
+      setMessage({ text: "Check the entered values. Systolic pressure must exceed diastolic pressure, oxygen saturation is 0–100%, pain is 0–10 and entries cannot be negative.", tone: "error" });
       return;
     }
     const time = fileTime();
@@ -127,7 +132,7 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
     if (live.risk === "High" || live.risk === "Medium") {
       const screen = sepsisScreen(vitals, Boolean(suspectedInfection[patient.id]));
       const high = live.risk === "High";
-      const response = high ? "rapid response team called" : "charge nurse and provider notified";
+      const response = high ? "rapid response escalation task created" : "urgent review task created for clinical team";
       text = `EWS ${live.total} (${live.risk}) · sepsis screen ${screen.positive ? "positive" : "negative"} · ${response}`;
       task = {
         id: makeId("TASK"),
@@ -161,7 +166,7 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
       <PageHeader
         title="Flowsheets"
         eyebrow="4 West · Vitals, I&O, and early warning score"
-        subtitle="Every set of vitals is scored with a simplified NEWS2 early warning score. A medium or high score triggers the sepsis screen and escalation."
+        subtitle="Training score based on NEWS2 Scale 1. Medium and high scores trigger a local screening rule and escalation."
         actions={(
           <>
             <label className="emar-inpatient">
@@ -176,8 +181,8 @@ function FlowsheetForPatient({ state, dispatch, patient, role, selectPatient, ma
       />
       <div className="flow-status">
         {latest && (
-          <span className={`chip-pill ${ewsTone(latest.ews.risk) === "danger" ? "danger" : ewsTone(latest.ews.risk) === "warn" ? "warn" : "good"}`}>
-            Latest EWS {latest.entry.ews ?? latest.ews.total} ({latest.ews.risk}) at {formatTime(latest.entry.time)}
+          <span className={`chip-pill ${latest.ews.missing.length ? "warn" : ewsTone(latest.ews.risk) === "danger" ? "danger" : ewsTone(latest.ews.risk) === "warn" ? "warn" : "good"}`}>
+            Latest EWS {latest.entry.ews ?? latest.ews.total} ({latest.ews.missing.length ? "incomplete" : latest.ews.risk}) at {formatTime(latest.entry.time)}
           </span>
         )}
         <span className={`chip-pill ${latestEscalation ? "danger" : "neutral"}`}>
@@ -270,7 +275,7 @@ const ROWS: RowDef[] = [
   { label: "BP", value: (e) => (e.sbp !== undefined ? `${e.sbp}/${e.dbp ?? "—"}` : ""), parameters: ["Systolic BP"] },
   { label: "Resp rate", value: (e) => fmt(e.rr), parameters: ["Respiratory rate"] },
   { label: "SpO₂ (%)", value: (e) => fmt(e.spo2), parameters: ["SpO2"] },
-  { label: "O₂ (RA / supplemental)", value: (e) => (e.onOxygen ? "Supplemental" : e.spo2 !== undefined ? "RA" : ""), parameters: ["Supplemental oxygen"] },
+  { label: "O₂ (RA / supplemental)", value: (e) => (e.onOxygen ? "Supplemental" : e.onOxygen === false ? "RA" : ""), parameters: ["Supplemental oxygen"] },
   { label: "Consciousness", value: (e) => e.consciousness ?? "", parameters: ["Consciousness"] },
   { label: "Pain (0–10)", value: (e) => fmt(e.pain) },
   { label: "Intake (mL)", value: (e) => fmt(e.intake) },
@@ -312,11 +317,11 @@ function FlowGrid({ scored }: { scored: Scored[] }) {
           <tr className="highlight ews-row">
             <th scope="row">Early warning score</th>
             {scored.map(({ entry, ews }) => {
-              const tone = ewsTone(ews.risk);
+              const tone = ews.missing.length ? "neutral" : ewsTone(ews.risk);
               return (
                 <td key={entry.id}>
                   <span className={`ews-pill ${tone}`}>{entry.ews ?? ews.total}</span>
-                  <small>{ews.risk}</small>
+                  <small>{ews.missing.length ? "Incomplete" : ews.risk}</small>
                 </td>
               );
             })}
@@ -330,14 +335,14 @@ function FlowGrid({ scored }: { scored: Scored[] }) {
 /* ------------------------------------------------------------------ live score */
 
 function LiveEws({ result, hasValues, sepsisPositive, criteria, infection }: { result: EwsResult; hasValues: boolean; sepsisPositive: boolean; criteria: string[]; infection: boolean }) {
-  const tone = ewsTone(result.risk);
+  const tone = result.missing.length ? "neutral" : ewsTone(result.risk);
   const escalate = result.risk === "Medium" || result.risk === "High";
   return (
     <aside className={`card ews-live ${hasValues ? tone : "idle"}`} aria-live="polite" aria-label="Early warning score">
       <span className="page-eyebrow">Early warning score (live)</span>
       <div className="ews-total">
         <strong>{hasValues ? result.total : "—"}</strong>
-        <Status tone={hasValues ? tone : "neutral"}>{hasValues ? `${result.risk} risk` : "Enter vitals"}</Status>
+        <Status tone={hasValues ? tone : "neutral"}>{hasValues ? result.missing.length ? "Incomplete" : `${result.risk} risk` : "Enter vitals"}</Status>
       </div>
       <p className="ews-response">{hasValues ? result.response : "The score updates as you type."}</p>
       <table className="ews-table">
@@ -355,10 +360,10 @@ function LiveEws({ result, hasValues, sepsisPositive, criteria, infection }: { r
         </tbody>
       </table>
       {result.missing.length > 0 && <p className="help">Not documented: {result.missing.join(", ")}.</p>}
-      {hasValues && escalate && (
+      {hasValues && !result.missing.length && escalate && (
         <InlineAlert tone={sepsisPositive ? "danger" : "warn"} title={`Sepsis screen ${sepsisPositive ? "positive" : "negative"}`}>
-          <p>{infection ? "Suspected infection on file (pneumonia). " : "No suspected infection on file. "}{criteria.length ? `Criteria met: ${criteria.join("; ")}.` : "No SIRS criteria met."}</p>
-          <p>Filing these vitals creates an escalation task.</p>
+          <p>{infection ? "Suspected infection on file (pneumonia). " : "No suspected infection on file. "}{criteria.length ? `Criteria met: ${criteria.join("; ")}.` : "No local screening criteria met."}</p>
+          <p>This training screen cannot establish or exclude sepsis. Filing creates a task only. No clinical team is contacted.</p>
         </InlineAlert>
       )}
     </aside>

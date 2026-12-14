@@ -2,14 +2,14 @@
 
 import { Icon } from "@/components/ui/Icon";
 import { assignmentWindow } from "@/lib/assignment-window";
-import { PageHeader, Panel, SimulationBadge, Status } from "@/components/ui/primitives";
+import { ClinicDay } from "./ClinicDay";
+import { Panel, Status } from "@/components/ui/primitives";
 import { NavLink } from "@/components/ui/NavLink";
 import type { CourseData } from "@/hooks/useCourseData";
 import { slotState } from "@/lib/clinical/mar";
 import { computeProgress, mergeSavedProgress, toProgressEvent } from "@/lib/progress";
 import { isAbnormal, resultValue } from "@/lib/patient";
-import { SIMULATION_DATE } from "@/lib/seed";
-import type { EHRState, Patient } from "@/lib/types";
+import type { EHRState } from "@/lib/types";
 import type { ViewProps } from "./shared";
 
 /** Role-aware home: what needs attention today across the simulated organization. */
@@ -17,32 +17,22 @@ export function Worklist(props: ViewProps & { courseData?: CourseData | null }) 
   const { state, role, navigate } = props;
   return (
     <div className="worklist-view">
-      <PageHeader
-        eyebrow="Monday, September 21, 2026 · simulated date"
-        title="Worklist"
-        subtitle={`${role} · Fordham Health, Lincoln Center Clinic and 4 West Medical-Surgical`}
-        actions={<SimulationBadge />}
-      />
-      <WelcomeCard {...props} />
-      <div className="kpi-row" aria-label="Open work">
-        {kpis(state).map(item => (
-          <NavLink key={item.view} target={{ view: item.view }} navigate={navigate} className={`kpi ${item.tone}`} icon={null}>
-            <span className="kpi-label">{item.label}</span>
-            <strong className="kpi-value">{item.value}</strong>
-            <Icon name={item.icon} size={21} />
-            <small className="kpi-note">{item.note}</small>
-          </NavLink>
-        ))}
-      </div>
-      <div className="grid two-one">
-        <div className="stack">
-          <TodaySchedule state={state} navigate={navigate} />
-          <ResultsNeedingAction state={state} navigate={navigate} />
+      <div className="worklist-title"><h1>Worklist</h1><span>{role}</span>
+        <div className="work-queues" aria-label="Open work">
+          {kpis(state).map(item => (
+            <NavLink key={item.view} target={{ view: item.view }} navigate={navigate} className={item.tone} icon={null}>
+              <Icon name={item.icon} size={16} />{item.label} <strong title={item.note}>{item.value}</strong>
+            </NavLink>
+          ))}
         </div>
+      </div>
+      <ClinicDay state={state} navigate={navigate} />
+      <WelcomeCard {...props} />
+      <div className="grid two-one">
+        <ResultsNeedingAction state={state} navigate={navigate} />
         <div className="stack">
           <TaskList {...props} />
           <PortalInbox state={state} navigate={navigate} />
-          <PatientContext patient={props.patient} />
         </div>
       </div>
     </div>
@@ -56,10 +46,10 @@ function kpis(state: EHRState) {
   const critical = state.inBasket.filter((item) => item.status === "Open" && item.priority === "Critical").length;
   const claims = state.claims.filter((claim) => claim.status === "Charge review" || claim.status === "Denied").length;
   return [
-    { view: "Tickets" as const, icon: "ticket", label: "Open analyst tickets", value: openTickets, note: "Service desk queue", tone: openTickets ? ("warn" as const) : ("good" as const) },
-    { view: "In Basket" as const, icon: "inbox", label: "Open In Basket items", value: inBasket, note: critical ? `${critical} critical ${critical === 1 ? "result" : "results"} unacknowledged` : "No critical results", tone: critical ? ("danger" as const) : ("neutral" as const) },
-    { view: "eMAR" as const, icon: "pill", label: "Overdue doses on 4 West", value: overdue, note: "eMAR, simulated clock 10:15", tone: overdue ? ("danger" as const) : ("good" as const) },
-    { view: "Billing" as const, icon: "dollar", label: "Claims needing work", value: claims, note: "Charge review and denials", tone: claims ? ("warn" as const) : ("good" as const) },
+    { view: "Tickets" as const, icon: "ticket", label: "Tickets", value: openTickets, note: "Service desk queue", tone: openTickets ? ("warn" as const) : ("good" as const) },
+    { view: "In Basket" as const, icon: "inbox", label: "In Basket", value: inBasket, note: critical ? `${critical} critical ${critical === 1 ? "result" : "results"} unacknowledged` : "No critical results", tone: critical ? ("danger" as const) : ("neutral" as const) },
+    { view: "eMAR" as const, icon: "pill", label: "Overdue doses", value: overdue, note: "eMAR, simulated clock 10:15", tone: overdue ? ("danger" as const) : ("good" as const) },
+    { view: "Billing" as const, icon: "dollar", label: "Claim edits", value: claims, note: "Charge review and denials", tone: claims ? ("warn" as const) : ("good" as const) },
   ];
 }
 
@@ -101,47 +91,19 @@ function WelcomeCard({ state, courseData, navigate }: ViewProps & { courseData?:
   );
 }
 
-function TodaySchedule({ state, navigate }: Pick<ViewProps, "state" | "navigate">) {
-  const todays = state.appointments
-    .filter((appointment) => appointment.date === SIMULATION_DATE && appointment.status !== "Canceled")
-    .sort((a, b) => a.time.localeCompare(b.time));
-  return (
-    <Panel className="worklist-schedule" title="Today's clinic schedule" subtitle="Fordham Health Lincoln Center Clinic">
-      <table>
-        <thead><tr><th>Time</th><th>Patient</th><th>Visit</th><th>Provider</th><th>Status</th></tr></thead>
-        <tbody>
-          {todays.map((appointment) => {
-            const patient = state.patients.find((item) => item.id === appointment.patientId);
-            if (!patient) return null;
-            const tone = appointment.status === "Checked in" ? "good" : appointment.status === "No-show" ? "danger" : "neutral";
-            return (
-              <tr key={appointment.id}>
-                <td>{appointment.time}</td>
-                <td>
-                  <NavLink target={{ view: "Patients", patient: patient.id }} navigate={navigate} className="text-link" icon={null}>{patient.name}</NavLink>
-                  <small>{patient.mrn}</small>
-                </td>
-                <td>{appointment.visitType}</td>
-                <td>{appointment.provider}</td>
-                <td><Status tone={tone}>{appointment.status}</Status></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </Panel>
-  );
-}
-
 function ResultsNeedingAction({ state, navigate }: Pick<ViewProps, "state" | "navigate">) {
-  const openResults = state.inBasket.filter((item) => item.kind === "Result" && item.status === "Open");
+  const routed = state.inBasket.filter(item => item.kind === "Result");
+  const openResults = routed.filter(item => item.status === "Open").sort((a,b) => Number(b.priority === "Critical") - Number(a.priority === "Critical"));
   const finalOrders = state.orders.filter((order) => order.status === "Final");
   const flagged = state.patients
-    .flatMap((patient) => patient.results.filter((result) => isAbnormal(result) || result.status === "Pending").map((result, index) => ({ patient, result, key: `${patient.id}-${result.name}-${result.date}-${index}` })))
+    .flatMap((patient) => patient.results.filter(result =>
+      (isAbnormal(result) || result.status === "Pending") && !routed.some(item =>
+        item.patientId === patient.id && item.result?.name === result.name &&
+        item.result?.collectedAt.slice(0,10) === result.date && item.result.value === result.value)).map((result, index) => ({ patient, result, key: `${patient.id}-${result.name}-${result.date}-${index}` })))
     .sort((a, b) => b.result.date.localeCompare(a.result.date))
-    .slice(0, 6);
+    ;
   return (
-    <Panel className="worklist-results" title="Results requiring action" subtitle="Acknowledgment and follow-up are tracked separately">
+    <Panel className="worklist-results" title="Result review" subtitle={`${openResults.length} open in basket · ${finalOrders.length} lab orders awaiting review`}>
       <table>
         <thead><tr><th>Patient</th><th>Result</th><th>Value</th><th>State</th></tr></thead>
         <tbody>
@@ -154,7 +116,7 @@ function ResultsNeedingAction({ state, navigate }: Pick<ViewProps, "state" | "na
                 <td className="danger-text">{item.result ? `${item.result.value} ${item.result.unit}` : "—"}</td>
                 <td>
                   <Status tone={item.priority === "Critical" ? "danger" : "warn"}>{item.priority === "Critical" ? "Critical · unacknowledged" : "In Basket · open"}</Status>
-                  <NavLink target={{ view: "In Basket" }} navigate={navigate} className="text-link small-link" icon={null}>Open In Basket</NavLink>
+                  <NavLink target={{ view: "In Basket", role: item.pool, item: item.id }} navigate={navigate} className="text-link small-link" icon={null}>Open In Basket</NavLink>
                 </td>
               </tr>
             );
@@ -165,14 +127,16 @@ function ResultsNeedingAction({ state, navigate }: Pick<ViewProps, "state" | "na
               <tr key={order.id}>
                 <td>{patient?.name}</td>
                 <td>{order.name}</td>
-                <td className="danger-text">{order.result}</td>
+                <td>{order.result}<NavLink target={{ view:"Orders & Results", patient:order.patientId }} navigate={navigate} className="text-link small-link" icon={null}>Review order</NavLink></td>
                 <td><Status tone={order.acknowledgedAt ? "warn" : "danger"}>{order.acknowledgedAt ? "Acknowledged · follow-up open" : "Final · not acknowledged"}</Status></td>
               </tr>
             );
           })}
+          {!openResults.length && !finalOrders.length && <tr><td colSpan={4}>No open results in these queues.</td></tr>}
+          {flagged.length > 0 && <tr className="history-label"><th colSpan={4}>Chart history · Other flagged and pending tests · Follow-up status unknown</th></tr>}
           {flagged.map(({ patient, result, key }) => (
             <tr key={key}>
-              <td>{patient.name}</td>
+              <td><NavLink target={{view:"Patients",patient:patient.id,tab:"Results"}} navigate={navigate} className="text-link" icon={null}>{patient.name}</NavLink></td>
               <td>{result.name}<small>{result.date}</small></td>
               <td className={isAbnormal(result) ? "danger-text" : ""}>{resultValue(result)}</td>
               <td><Status tone="neutral">{result.status === "Pending" ? "Ordered · no result" : `${result.flag} · in chart`}</Status></td>
@@ -187,7 +151,7 @@ function ResultsNeedingAction({ state, navigate }: Pick<ViewProps, "state" | "na
 function TaskList({ state, dispatch, readOnly }: ViewProps) {
   const open = state.tasks.filter((task) => !task.complete).length;
   return (
-    <Panel title="Team tasks" subtitle={`${open} open · close the loop after reviewing a result`}>
+    <Panel title="Team tasks" subtitle={`${open} open · Mark complete after documenting the outcome`}>
       <ul className="task-list">
         {state.tasks.map((task) => {
           const patient = state.patients.find((row) => row.id === task.patientId);
@@ -211,7 +175,7 @@ function TaskList({ state, dispatch, readOnly }: ViewProps) {
 function PortalInbox({ state, navigate }: Pick<ViewProps, "state" | "navigate">) {
   const newMessages = state.messages.filter((message) => message.status === "New");
   return (
-    <Panel title="Portal messages" subtitle={`${newMessages.length} new ${newMessages.length === 1 ? "message" : "messages"} without an owner`}>
+    <Panel title="Portal messages" subtitle={`${newMessages.length} new ${newMessages.length === 1 ? "message" : "messages"} awaiting triage`}>
       <ul className="task-list">
         {newMessages.map((message) => {
           const patient = state.patients.find((row) => row.id === message.patientId);
@@ -224,18 +188,6 @@ function PortalInbox({ state, navigate }: Pick<ViewProps, "state" | "navigate">)
         })}
         {!newMessages.length && <li className="empty">No new messages.</li>}
       </ul>
-    </Panel>
-  );
-}
-
-function PatientContext({ patient }: { patient: Patient }) {
-  return (
-    <Panel title="Selected patient" subtitle={`${patient.name} · MRN ${patient.mrn}`}>
-      <dl className="facts">
-        <div><dt>Active problems</dt><dd>{patient.problems.filter((item) => item.status !== "Resolved").map((item) => item.display).join("; ") || "None recorded"}</dd></div>
-        <div><dt>Active medications</dt><dd>{patient.medications.map((item) => item.name).join("; ") || "None recorded"}</dd></div>
-        <div><dt>Latest BP</dt><dd>{patient.vitals[0]?.bp ?? "Not recorded"}</dd></div>
-      </dl>
     </Panel>
   );
 }

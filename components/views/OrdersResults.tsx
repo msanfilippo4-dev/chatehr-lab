@@ -51,10 +51,10 @@ export function OrdersResults(props: ViewProps) {
   const existing = state.orders.filter((order) => order.patientId === patient.id);
   return (
     <div className="orders-view">
-      <PageHeader eyebrow="CPOE" title="Orders & Results" subtitle="Enter simulated orders against the configured decision-support rules. Acknowledging a result and owning its follow-up are separate steps." actions={<SimulationBadge />} />
+      <PageHeader eyebrow="CPOE" title="Orders & Results" subtitle="Training orders only · Sample results bypass specimen collection and lab processing." actions={<SimulationBadge />} />
       <div className="grid two-one">
         <OrderList {...props} existing={existing} />
-        <OrderEntry {...props} existing={existing} />
+        <OrderEntry key={props.patient.id} {...props} existing={existing} />
       </div>
     </div>
   );
@@ -63,7 +63,7 @@ export function OrdersResults(props: ViewProps) {
 function OrderList({ patient, dispatch, makeId, readOnly, existing }: ViewProps & { existing: Order[] }) {
   const [taskOwner, setTaskOwner] = useState(OWNERS[0]);
   return (
-    <Panel title="Orders and results" subtitle={`${patient.name} · acknowledgment and follow-up are separate steps`}>
+    <Panel title="Orders and results" subtitle={`${patient.name} · Confirm receipt, then assign follow-up and track the task to completion.`}>
       <table>
         <thead><tr><th>Type</th><th>Order</th><th>Status</th><th>Result</th><th>Action</th></tr></thead>
         <tbody>
@@ -129,12 +129,14 @@ function OrderEntry({ config, patient, dispatch, makeId, readOnly, existing }: V
   const options = type === "Medication" ? medications.map((item) => item.name) : labs.map((item) => item.name);
 
   function choose(orderType: Order["type"], value: string) {
+    if (type !== orderType || name !== value) setOverrideReason("");
     setType(orderType);
     setMessage("");
     if (orderType === "Medication") {
       const med = medications.find((item) => item.name === value) ?? medications[0];
       setName(med?.name ?? value);
-      setDetails(med?.sig ?? "");
+      setDetails(med?.id === "MED-SZC" && med.sig === "Mix one packet in water and drink now; repeat BMP in 6 hours"
+        ? "Training order only · confirm the plan with the responsible clinician" : med?.sig ?? "");
     } else {
       const lab = labs.find((item) => item.name === value) ?? labs[0];
       setName(lab?.name ?? value);
@@ -154,13 +156,13 @@ function OrderEntry({ config, patient, dispatch, makeId, readOnly, existing }: V
       type,
       name,
       details,
-      status: type === "Laboratory" ? "Final" : "Submitted",
+      status: type === "Laboratory" && lab?.sampleResult?.trim() ? "Final" : "Submitted",
       orderedAt: nowIso(),
       warnings: alerts.map((alert) => `${alert.rule.severity}: ${alert.rule.kind}`),
       ...(type === "Laboratory" ? { result: lab?.sampleResult ?? "Result pending" } : {}),
     };
     dispatch({ type: "placeOrder", order, overrideReason: needsOverride ? overrideReason.trim() : undefined });
-    if (type === "Laboratory") setMessage("Laboratory order placed. A simulated final result is now waiting for acknowledgment.");
+    if (type === "Laboratory") setMessage(order.status === "Final" ? "Laboratory order placed. A simulated final result is now waiting for acknowledgment." : "Laboratory order placed. No sample result is configured.");
     else if (needsOverride) setMessage("Order placed with a documented override. The alert and your reason are in the audit trail.");
     else setMessage("Order placed.");
     setOverrideReason("");
@@ -181,6 +183,11 @@ function OrderEntry({ config, patient, dispatch, makeId, readOnly, existing }: V
             {!options.includes(name) && <option>{name}</option>}
           </select>
         </Field>
+        {type === "Medication" && /sodium zirconium cyclosilicate/i.test(name) && (
+          <InlineAlert tone="warn" title="Order-entry exercise only">
+            <p>Escalate a critical result directly to the responsible clinician. This binder has a delayed onset and is unsuitable for emergency treatment of life-threatening hyperkalemia. <a href="https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8833d6e6-33ab-4ea9-b78f-3ec30a904ef8" target="_blank" rel="noreferrer">Prescribing information</a></p>
+          </InlineAlert>
+        )}
         <Field label="Details">
           <textarea rows={3} value={details} onChange={(event) => setDetails(event.target.value)} disabled={readOnly} />
         </Field>

@@ -59,7 +59,7 @@ export function ViewSwitch({ view, viewProps, courseData, readOnly, exportLearne
     case "Audit Review": return <AuditReview {...viewProps} />;
     case "eMAR": return <EMar {...viewProps} />;
     case "Flowsheets": return <Flowsheets {...viewProps} />;
-    case "In Basket": return <InBasket {...viewProps} />;
+    case "In Basket": return <InBasket key={viewProps.role + (viewProps.basketId ?? "")} {...viewProps} />;
     case "Billing": return <Billing {...viewProps} />;
     case "Tickets": return <Tickets {...viewProps} />;
     case "Assignments":

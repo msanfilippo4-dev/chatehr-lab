@@ -1,7 +1,8 @@
 "use client";
 
 import { Icon } from "@/components/ui/Icon";
-import { Campus } from "./Campus";
+import Image from "next/image";
+import campus from "./campus.webp";
 import "./login.css";
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
@@ -26,7 +27,7 @@ function LoginCard() {
         <div className="login-university"><span className="login-mark" aria-hidden="true">F</span>Fordham University</div>
         <h1>FordMS EHR</h1>
         <p>HINF 6105 · Electronic Health Records</p>
-        <Campus />
+        <Image className="campus-plate" src={campus} alt="" priority unoptimized />
       </section>
       <section className="login-card" aria-labelledby="signin-title">
         <h2 id="signin-title">Course sign-in</h2>

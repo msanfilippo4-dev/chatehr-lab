@@ -15,6 +15,7 @@ function clamp(page: number, count: number) {
 export default function PdfDeck() {
   const reader = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
   const [width, setWidth] = useState(0);
   const [count, setCount] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -38,6 +39,7 @@ export default function PdfDeck() {
     return () => { observer.disconnect(); document.removeEventListener("fullscreenchange", onChange); };
   }, []);
 
+  useEffect(() => { stage.current?.scrollTo(0,0); }, [page,zoom]);
   function go(target: number) {
     if (!count) return;
     const next = clamp(target, count);
@@ -51,6 +53,10 @@ export default function PdfDeck() {
   </div>;
   return <section ref={reader} aria-label="Slide viewer" className="course-reader" tabIndex={0} onKeyDown={event => {
     if ((event.target as HTMLElement).closest("select, input, a, button") || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      go(event.key === "Home" ? 1 : count);
+    }
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
       go(page + (event.key === "ArrowRight" ? 1 : -1));
@@ -62,6 +68,11 @@ export default function PdfDeck() {
         {Array.from({ length: count || 1 }, (_, i) => <option value={i + 1} key={i}>{i + 1}</option>)}
       </select>{count > 0 && ' of ' + count}</label>
       <button type="button" onClick={() => go(page + 1)} disabled={!count || page >= count}>Next</button>
+      <div className="pdf-scale" role="group" aria-label="Slide zoom">
+        <button type="button" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(zoom - .25)}>−</button>
+        <button type="button" aria-label="Fit slide" onClick={() => setZoom(1)}>{zoom === 1 ? "Fit" : Math.round(zoom*100)+"%"}</button>
+        <button type="button" aria-label="Zoom in" disabled={zoom >= 2.5} onClick={() => setZoom(zoom + .25)}>+</button>
+      </div>
       {allowFullscreen && <button type="button" className="full-button" onClick={async () => {
         setScreenError(false);
         try {
@@ -70,13 +81,14 @@ export default function PdfDeck() {
         } catch { setScreenError(true); }
       }}>{fullscreen ? "Exit full screen" : "Full screen"}</button>}
     </div>
+    {count > 0 && <progress aria-label="Lecture progress" value={page} max={count}/>}
     {screenError && <p className="deck-error" role="status">Full screen isn’t available. You can still read the slides here.</p>}
-    <div ref={stage} className="deck-stage">
+    <div ref={stage} className="deck-stage" data-zoomed={zoom > 1}>
       {/* Handle file failures inside the reader so the course links stay available. */}
       <Document key={attempt} suspense={false} file={file} onLoadSuccess={({ numPages }) => setCount(numPages)} loading={<p role="status">Loading slides…</p>}
         error={unavailable}
         externalLinkTarget="_blank" externalLinkRel="noopener noreferrer">
-        {width > 0 && count > 0 && <Page error={unavailable} pageNumber={page} width={width} renderAnnotationLayer renderTextLayer />}
+        {width > 0 && count > 0 && <Page error={unavailable} pageNumber={page} width={Math.floor(width*zoom)} devicePixelRatio={Math.min(2, 4096 / (width*zoom), window.devicePixelRatio)} renderAnnotationLayer renderTextLayer />}
       </Document>
     </div>
   </section>;

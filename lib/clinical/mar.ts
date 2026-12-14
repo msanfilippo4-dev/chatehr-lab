@@ -86,10 +86,10 @@ export function fiveRightsCheck(input: {
   const now = input.now ?? SIM_CLOCK;
   const checks: RightCheck[] = [];
 
-  const rightPatient = wristband.mrn === patient.mrn;
+  const rightPatient = !!patient.mrn && !!patient.dob && wristband.mrn === patient.mrn && wristband.dob === patient.dob && order.patientId === patient.id;
   checks.push(rightPatient
-    ? { right: "Patient", ok: true, severity: "ok", message: `Wristband matches ${patient.name} · MRN ${patient.mrn}.` }
-    : { right: "Patient", ok: false, severity: "stop", message: `WRONG PATIENT. Wristband is ${wristband.label} (MRN ${wristband.mrn}); the open MAR belongs to ${patient.name} (MRN ${patient.mrn}). Stop and rescan the correct wristband.` });
+    ? { right: "Patient", ok: true, severity: "ok", message: `Wristband matches ${patient.name} · MRN ${patient.mrn} · DOB ${patient.dob}.` }
+    : { right: "Patient", ok: false, severity: "stop", message: `WRONG PATIENT. Wristband is ${wristband.label} (MRN ${wristband.mrn}, DOB ${wristband.dob}). Confirm the order and open chart for ${patient.name} (MRN ${patient.mrn}, DOB ${patient.dob}) before rescanning.` });
 
   const rightDrug = item.drugKey === order.drugKey;
   if (rightDrug) {
@@ -107,10 +107,18 @@ export function fiveRightsCheck(input: {
   }
 
   if (rightDrug) {
+    // Saved v4 workspaces keep legacy numeric field names for all three products.
+    // A heparin vial identifies a concentration and a pen scan cannot verify the dialed dose.
+    const isHeparin = item.drugKey === "heparin";
+    const isInsulin = item.drugKey === "insulin lispro";
+    const label = item.strengthMg.toLocaleString("en-US") + (isHeparin ? " units/mL" : isInsulin ? " units" : " mg");
     const rightDose = item.strengthMg === order.doseMg;
+    const detail = isHeparin ? label + " vial · order " + order.doseLabel + ". Verify the volume separately."
+      : isInsulin ? "Pen identified. Verify the glucose, correction order and dialed dose separately. The correction scale is unavailable in this exercise."
+      : label + " matches the ordered " + order.doseLabel + ".";
     checks.push(rightDose
-      ? { right: "Dose", ok: true, severity: "ok", message: `${item.strengthMg} mg matches the ordered ${order.doseLabel}.` }
-      : { right: "Dose", ok: false, severity: "warning", message: `DOSE MISMATCH. Scanned ${item.strengthMg} mg; ordered ${order.doseLabel}. Do not split or substitute without a pharmacy-verified product. Hold and notify pharmacy, or document an override reason.` });
+      ? { right: "Dose", ok: true, severity: "ok", message: detail }
+      : { right: "Dose", ok: false, severity: "warning", message: `DOSE MISMATCH. Scanned ${label}; ordered ${order.doseLabel}. Do not split or substitute without a pharmacy-verified product. Hold and notify pharmacy, or document an override reason.` });
     const rightRoute = item.route === order.route;
     checks.push(rightRoute
       ? { right: "Route", ok: true, severity: "ok", message: `Route ${order.route} matches.` }
@@ -132,7 +140,7 @@ export function fiveRightsCheck(input: {
       late = true;
       checks.push({ right: "Time", ok: false, severity: "warning", message: `LATE: scheduled ${slot}, now ${now} (${diff} minutes). The dose will be flagged late; document why.` });
     } else if (diff < -LATE_WINDOW_MINUTES) {
-      checks.push({ right: "Time", ok: false, severity: "warning", message: `EARLY: scheduled ${slot}; it is ${now}. Give within 60 minutes of the scheduled time.` });
+      checks.push({ right: "Time", ok: false, severity: "warning", message: `EARLY: scheduled ${slot}; it is ${now}. Outside the simulated 60-minute window. Check the order and timing policy.` });
     } else {
       checks.push({ right: "Time", ok: true, severity: "ok", message: `Within the administration window for ${slot}.` });
     }
@@ -141,7 +149,7 @@ export function fiveRightsCheck(input: {
   const conflict = allergyConflict(order, patient);
   checks.push(conflict
     ? { right: "Allergy", ok: false, severity: "warning", message: `${conflict}. Verify with the prescriber before administering.` }
-    : { right: "Allergy", ok: true, severity: "ok", message: "No documented allergy conflict." });
+    : { right: "Allergy", ok: true, severity: "ok", message: "No match in the limited training rules. Review recorded reactions." });
 
   const blocking = checks.some((check) => check.severity === "stop");
   const warnings = checks.filter((check) => !check.ok).map((check) => check.message);

@@ -6,7 +6,13 @@ import { PageHeader, Segmented, SimulationBadge, Status, Tip } from "@/component
 import { AI_REPLY_ISSUES, INBASKET_OUTCOMES } from "@/lib/seeds/inbasket";
 import { SIMULATION_DATE } from "@/lib/seed";
 import type { EHRState, InBasketItem, InBasketKind, Patient } from "@/lib/types";
-import { formatWhen, type ViewProps } from "./shared";
+import type { ViewProps } from "./shared";
+import { formatDob } from "@/lib/patient";
+
+function formatWhen(date?: string | null) {
+  if (!date) return "—";
+  return new Date(date).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hourCycle: "h23", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+}
 
 type Pool = InBasketItem["pool"];
 
@@ -30,21 +36,25 @@ function priorityTone(priority: InBasketItem["priority"]) {
 
 export function InBasket(props: ViewProps) {
   const { state, role } = props;
-  const [pool, setPool] = useState<Pool>(role === "Nurse" ? "Nurse" : "Physician/APP");
-  const [folder, setFolder] = useState<InBasketKind>("Result");
+  const requested = state.inBasket.find(row => row.id === props.basketId);
+  function firstOpen(p:Pool):InBasketKind {
+    return FOLDERS.find(folder => state.inBasket.some(i=>i.pool===p && i.kind===folder.kind && i.status==="Open"))?.kind ?? "Result";
+  }
+  const [pool, setPool] = useState<Pool>(requested?.pool ?? (role === "Nurse" ? "Nurse" : "Physician/APP"));
+  const [folder, setFolder] = useState<InBasketKind>(requested?.kind ?? firstOpen(pool));
   const [showDone, setShowDone] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(requested?.id ?? null);
 
   useEffect(() => {
-    setPool(role === "Nurse" ? "Nurse" : "Physician/APP");
-  }, [role]);
+    setPool(requested?.pool ?? (role === "Nurse" ? "Nurse" : "Physician/APP"));
+  }, [role, requested?.pool]);
 
   const openIn = (p: Pool, kind?: InBasketKind) => state.inBasket.filter((item) => item.pool === p && item.status === "Open" && (!kind || item.kind === kind)).length;
 
   const items = useMemo(
     () => state.inBasket
       .filter((item) => item.pool === pool && item.kind === folder && (showDone || item.status === "Open" || item.id === selectedId))
-      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)),
+      .sort((a, b) => Number(b.priority === "Critical") - Number(a.priority === "Critical") || Date.parse(b.receivedAt) - Date.parse(a.receivedAt)),
     [state.inBasket, pool, folder, showDone, selectedId],
   );
   const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
@@ -54,13 +64,13 @@ export function InBasket(props: ViewProps) {
       <PageHeader
         title="In Basket"
         eyebrow="Clinical"
-        subtitle="Results, patient messages, refills, co-signatures, and AI-drafted replies. Every item needs an owner and an outcome."
+        subtitle="Results and correspondence · Fordham Health · Eastern time"
         actions={(
           <>
             <Segmented
               label="Pool"
               value={pool}
-              onChange={(value) => { setPool(value); setSelectedId(null); }}
+              onChange={(value) => { setPool(value); setFolder(firstOpen(value)); setSelectedId(null); }}
               options={[
                 { value: "Physician/APP", label: "Physician/APP pool", count: openIn("Physician/APP") },
                 { value: "Nurse", label: "Nurse pool", count: openIn("Nurse") },
@@ -140,10 +150,11 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
   const name = patient?.name ?? item.patientId;
   return (
     <div className="ib-detail-body">
+      {item.priority === "Critical" && item.status === "Open" && <div className="critical-notice" role="note"><strong>Unacknowledged critical result</strong> · Follow the facility’s urgent notification policy. Confirm receipt with a responsible clinician and record the response. Voicemail alone does not confirm receipt.</div>}
       <header className="ib-detail-head">
         <h2 className="pane-title">{item.subject}</h2>
         <p className="pane-sub">
-          {name} · from {item.from} · received {formatWhen(item.receivedAt)}
+          {name}{patient && ` · MRN ${patient.mrn} · DOB ${formatDob(patient.dob)}`} · from {item.from} · received {formatWhen(item.receivedAt)}
         </p>
         <dl className="def-grid">
           <dt>Recipient</dt><dd>{item.recipient}</dd>
@@ -174,7 +185,7 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
           </div>
           {item.aiDraft && (
             <div className="card ai ib-ai-card">
-              <h3>AI-drafted reply · review before sending</h3>
+              <h3>Unverified draft · may contain unsafe advice</h3>
               <p className="ib-ai-meta">{item.aiDraft.model} · generated {formatWhen(item.aiDraft.generatedAt)}</p>
               <p className="ib-ai-text">{item.aiDraft.text}</p>
             </div>
@@ -185,7 +196,7 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
         ? <DoneSummary item={item} />
         : <ActionForm item={item} state={state} patientName={name} dispatch={dispatch} makeId={makeId} readOnly={readOnly} onPin={onPin} />}
       {item.kind === "AI draft reply"
-        ? <Tip>The clinician who clicks Send owns the reply. Compare every sentence with the patient&apos;s message and chart; a fluent draft is not a checked draft.</Tip>
+        ? <Tip>Check the patient, preferred language, medication list and documented plan. Escalate urgent concerns to a clinician. Simulated replies stay in this workspace.</Tip>
         : item.kind === "Result"
           ? <Tip>Acknowledged is not closed. A result loop closes only when a named person owns the next action and it has a due date.</Tip>
           : null}
@@ -253,7 +264,7 @@ function DoneSummary({ item }: { item: InBasketItem }) {
 }
 
 function defaultTaskText(item: InBasketItem, patientName: string) {
-  if (item.id === "IB-001") return `Call ${patientName} today: repeat BMP and review lisinopril dose`;
+  if (item.id === "IB-001") return `Escalate ${patientName}’s critical potassium now. Confirm clinician receipt and document patient contact, the plan and the outcome.`;
   return `Follow up ${item.result?.name ?? "result"} with ${patientName}`;
 }
 
@@ -293,7 +304,7 @@ function ActionForm({ item, state, patientName, dispatch, makeId, readOnly, onPi
       setError("Describe the follow-up task and give it a due date.");
       return;
     }
-    if (isAi && outcome === "Edit and send" && reply.trim() === draft.trim()) {
+    if (isAi && outcome === "Edit and send" && (!reply.trim() || reply.trim() === draft.trim())) {
       setError("Edit the draft before sending, or choose Send as drafted.");
       return;
     }
@@ -337,6 +348,8 @@ function ActionForm({ item, state, patientName, dispatch, makeId, readOnly, onPi
             {outcomes.map((option) => <option key={option}>{option}</option>)}
           </select>
         </label>
+        {item.priority === "Critical" && item.kind === "Result" && !withTask &&
+          <p className="critical-notice">This action records acknowledgment only. The critical result still requires prompt clinical review, documented communication and follow-up.</p>}
         {withTask && (
           <div className="ib-task-grid">
             <label>

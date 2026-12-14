@@ -15,6 +15,7 @@ export interface NavTarget {
   /** Chart tab inside the Patients view (e.g. "Notes", "Coding"). */
   tab?: string;
   assignment?: string;
+  item?: string;
 }
 
 export const VIEW_SLUGS: Record<View, string> = {
@@ -125,6 +126,7 @@ export function hrefFor(target: Omit<Partial<NavTarget>, "view"> & { view: View 
   if (target.patient) params.set("patient", target.patient);
   if (target.role) params.set("role", ROLE_SLUGS[target.role as Role] ?? String(target.role));
   if (view === "Assignments" && target.assignment) params.set("assignment", target.assignment);
+  if (target.view === "In Basket" && target.item) params.set("item", target.item);
   if (target.tab) params.set("tab", target.tab.toLowerCase());
   return `/?${params.toString()}`;
 }
@@ -139,6 +141,7 @@ export function parseLocation(pathname: string, search: string): Partial<NavTarg
     view: viewFromSlug(params.get("view")),
     patient: patient && /^PT-[\w-]+$/.test(patient) ? patient : undefined,
     role: roleFromSlug(params.get("role")),
+    item: params.get("item") ?? undefined,
     tab: params.get("tab") ?? undefined,
     ...(assignment && /^FORDMS-A\d+$/.test(assignment) ? { assignment } : {}),
   };

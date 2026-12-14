@@ -44,7 +44,7 @@ export function Portal(props: ViewProps) {
             </InlineAlert>
           ) : null}
         </Panel>
-        <PatientView {...props} />
+        <PatientView key={props.patient.id} {...props} />
       </div>
     </div>
   );
@@ -98,28 +98,36 @@ function MessageCard({ config, dispatch, message, readOnly }: ViewProps & { mess
 function PatientView({ patient, dispatch, readOnly }: ViewProps) {
   const [reconcileNote, setReconcileNote] = useState("My medication list is missing a medicine I take, or shows one I stopped.");
   const proxy = patient.proxyAccess?.[0];
-  const proxyNotes = proxy ? patient.notes.filter((note) => note.kind !== "Draft") : [];
-  const exposed = proxy && /full/i.test(proxy.scope) ? proxyNotes.filter((note) => note.confidential) : [];
+  // The full-access adolescent case intentionally exposes a confidential-note
+  // indicator for the privacy ticket. A scheduling delegate has no chart access.
+  const canViewNotes = proxy && /^full portal access\b/i.test(proxy.scope);
+  const proxyNotes = canViewNotes ? patient.notes.filter((note) => note.kind !== "Draft") : [];
+  const exposed = proxyNotes.filter(note => note.confidential);
+  const active = patient.medications.filter(m=>m.status==="Active");
+  const other = patient.medications.filter(m=>m.status!=="Active");
   return (
-    <Panel title="Patient view" subtitle="Plain-language summary the patient (or proxy) sees">
+    <Panel title="Patient view" subtitle="Patient account · Training preview">
       <div className="portal-card">
         <h3>Your health summary</h3>
-        <p><b>Next step:</b> Review your medication list and contact the clinic if anything is missing or incorrect.</p>
+        <p>Check this list against the medicines you take at home. Tell the clinic if a dose has changed or if a medicine is missing.</p>
         <h4>Current medicines</h4>
-        {patient.medications.length
-          ? patient.medications.map((item) => <p key={item.name}>{item.name}<small>{item.sig}</small></p>)
-          : <p>No medicines are listed.</p>}
+        {active.length
+          ? active.map((item) => <p key={item.name}>{item.name}<small>{item.sig}</small></p>)
+          : <p>No medicines are marked active.</p>}
+        {other.length > 0 && <><h4>Other medicines on file</h4>{other.map((item,i)=><p key={i}>{item.name} · {item.status}</p>)}</>}
         <h4>Recent results</h4>
         {!patient.results.length && <p>No results yet.</p>}
         {patient.results.slice(0, 5).map((result, index) => (
           <p key={`${result.name}${result.date}${index}`}>
             {result.name}: {resultValue(result)}
-            <small>{result.date} · {result.flag ? `${result.flag.toLowerCase()} (reference ${result.range ?? "not shown"})` : result.status === "Pending" ? "waiting for the laboratory" : "within the reference range"}</small>
+            <small>{result.date} · {result.flag ? `${result.flag.toLowerCase()} (reference ${result.range ?? "not shown"})` : result.status === "Pending" ? "waiting for the laboratory" : "no flag reported"}</small>
           </p>
         ))}
         {proxy && (
           <>
-            <h4>Visit notes visible to {proxy.name} (proxy)</h4>
+            <h4>Proxy access · {proxy.name}</h4>
+            <p>{proxy.relationship} · {proxy.scope}</p>
+            {canViewNotes ? <b>Visit notes visible to {proxy.name} (proxy)</b> : <p>This access does not include visit notes.</p>}
             {proxyNotes.map((note) => (
               <p key={note.id}>
                 {new Date(note.recordedAt).toLocaleDateString()} · {note.author}
@@ -138,8 +146,8 @@ function PatientView({ patient, dispatch, readOnly }: ViewProps) {
           <p>The proxy scope is &ldquo;{proxy?.scope}&rdquo;, so {exposed.length} confidential adolescent note(s) appear in the proxy view. Report this through the analyst ticket queue.</p>
         </InlineAlert>
       )}
-      <InlineAlert tone="info" title="Accessibility">
-        <p>Portal text uses plain language, headings, and large touch targets. Results are labeled with what the value means, not only the number.</p>
+      <InlineAlert tone="info" title="Message routing">
+        <p>FordMS records the correction request in the audit trail and leaves the medication list unchanged. In practice, a clinician reviews the discrepancy with the patient. Use the clinic’s urgent contact process for time-sensitive concerns.</p>
       </InlineAlert>
     </Panel>
   );

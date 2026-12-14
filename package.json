@@ -24,6 +24,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-pdf": "11.1.0",
+    "three": "0.180.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -31,6 +32,7 @@
     "@types/node": "20.17.30",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "@types/three": "0.180.0",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^26.1.0",
     "typescript": "5.8.2",

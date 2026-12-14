@@ -93,7 +93,7 @@ function EMarForPatient({ state, dispatch, patient, role, selectPatient, makeId,
       <PageHeader
         title="eMAR"
         eyebrow="4 West · Medication administration record"
-        subtitle="Scan the wristband, then the medication. The five rights are checked before anything can be given."
+        subtitle="Scan the wristband, then the medication. Check dose, route, timing and clinical parameters separately."
         actions={(
           <>
             <label className="emar-inpatient">
@@ -326,7 +326,7 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
   const [error, setError] = useState("");
 
   const wristband = unitWristbands.find((item) => item.id === wristbandId);
-  const wrongPatient = Boolean(wristband && wristband.mrn !== patient.mrn);
+  const wrongPatient = Boolean(wristband && (wristband.mrn !== patient.mrn || wristband.dob !== patient.dob || order.patientId !== patient.id));
   const needsPain = slot === "PRN" && Boolean(order.prn?.requiresPainScore);
 
   function scanWristband() {
@@ -395,18 +395,18 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
           <span className="scan-step-number">1</span>
           <label>
             <span>Scan wristband</span>
-            <select aria-label="Scan wristband" value={wristbandChoice} onChange={(event) => setWristbandChoice(event.target.value)} disabled={readOnly}>
+            <select aria-label="Scan wristband" value={wristbandChoice} onChange={(event) => { setWristbandChoice(event.target.value); setWristbandId(null); setResult(null); setError(""); }} disabled={readOnly}>
               {unitWristbands.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </label>
           <button type="button" onClick={scanWristband} disabled={readOnly}><Icon name="scan" size={15} /> Scan wristband</button>
-          {wristband && !wrongPatient && <small className="scan-ok">✓ {wristband.label} · MRN {wristband.mrn}</small>}
+          {wristband && !wrongPatient && <small className="scan-ok">✓ {wristband.label} · MRN {wristband.mrn} · DOB {wristband.dob}</small>}
         </div>
         <div className={`scan-step${result && !result.check.blocking ? " done" : ""}`}>
           <span className="scan-step-number">2</span>
           <label>
             <span>Scan medication</span>
-            <select aria-label="Scan medication" value={itemChoice} onChange={(event) => setItemChoice(event.target.value)} disabled={readOnly || !wristbandId || wrongPatient}>
+            <select aria-label="Scan medication" value={itemChoice} onChange={(event) => { setItemChoice(event.target.value); setResult(null); setError(""); }} disabled={readOnly || !wristbandId || wrongPatient}>
               {items.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </label>
@@ -431,8 +431,8 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
           )}
           {!result.check.needsOverride ? (
             <div className="decision-card give">
-              <h3>All rights verified</h3>
-              <p>Give the dose and document it now.</p>
+              <h3>Bedside verification</h3>
+              <p>Review the current assessment and hold parameters. Document only what was given in the simulation.</p>
               <button type="button" className="primary" onClick={administer} disabled={readOnly}>Administer</button>
             </div>
           ) : (
@@ -494,7 +494,7 @@ function ResultBanner({ check }: { check: FiveRightsResult }) {
       </ScanBanner>
     );
   }
-  return <ScanBanner tone="ok" title="All five rights verified">Right patient, medication, dose, route, and time. No allergy conflict.</ScanBanner>;
+  return <ScanBanner tone="ok" title="No scanner mismatch">Confirm identity, actual dose, route, timing, allergies and clinical parameters at the bedside.</ScanBanner>;
 }
 
 function RightsList({ check }: { check: FiveRightsResult }) {
@@ -526,12 +526,12 @@ function AdministrationHistory({ records, orders }: { records: MarAdministration
       <div className="panel-head">
         <div>
           <h2>Administration history</h2>
-          <p>Last 48 hours, newest first. Overrides show the warning that was bypassed and the reason given.</p>
+          <p>Recorded doses and holds, newest first. Overrides show the warning that was bypassed and the reason given.</p>
         </div>
       </div>
       {overrides.length >= 2 && (
         <div className="mar-history-alert">
-          <InlineAlert tone="warn" title={`${overrides.length} overrides of scanner warnings in 48 hours`}>
+          <InlineAlert tone="warn" title={`${overrides.length} overrides of scanner warnings in this history`}>
             <p>Repeated overrides of the same warning are a signal to investigate the process, not a routine workaround.</p>
           </InlineAlert>
         </div>

@@ -2,10 +2,10 @@ import type { AlertRule, LabExample, MedicationExample, MessageCategory, Routing
 
 export const medicationExamples: MedicationExample[] = [
   { id: "MED-AMOX", name: "Amoxicillin 500 mg capsule", sig: "Take one capsule three times daily for 7 days", drugClass: "Penicillin antibiotic", teachingNote: "Triggers the allergy rule when the chart lists a penicillin allergy." },
-  { id: "MED-AZI", name: "Azithromycin 250 mg tablet", sig: "Two tablets on day 1, then one tablet daily for 4 days", drugClass: "Macrolide antibiotic", teachingNote: "A common alternative when penicillin is contraindicated." },
+  { id: "MED-AZI", name: "Azithromycin 250 mg tablet", sig: "Two tablets on day 1, then one tablet daily for 4 days", drugClass: "Macrolide antibiotic", teachingNote: "Verify the indication and local guidance before considering any substitute." },
   { id: "MED-LIS", name: "Lisinopril 10 mg tablet", sig: "Take one tablet daily", drugClass: "ACE inhibitor", teachingNote: "Raises potassium in some patients; pairs with the hyperkalemia result." },
   { id: "MED-MET", name: "Metformin 500 mg tablet", sig: "Take one tablet twice daily with meals", drugClass: "Biguanide", teachingNote: "Ties to the A1c cohort and the Z79.84 status code." },
-  { id: "MED-SZC", name: "Sodium zirconium cyclosilicate 10 g oral packet", sig: "Mix one packet in water and drink now; repeat BMP in 6 hours", drugClass: "Potassium binder", teachingNote: "A reasonable first step for a potassium of 6.1 while the ACE inhibitor dose is reconsidered." },
+  { id: "MED-SZC", name: "Sodium zirconium cyclosilicate 10 g oral packet", sig: "Training order only · confirm the plan with the responsible clinician", drugClass: "Potassium binder", teachingNote: "Order-entry example only. Delayed onset makes this unsuitable as emergency treatment for life-threatening hyperkalemia." },
   { id: "MED-NAP", name: "Naproxen 500 mg tablet", sig: "Take one tablet twice daily with food for 5 days", drugClass: "NSAID", teachingNote: "Appears in the HIE inbox as an external short-course medication." },
 ];
 

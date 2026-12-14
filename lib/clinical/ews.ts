@@ -77,7 +77,8 @@ export function computeEws(vitals: Vitals): EwsResult {
   };
   add("Respiratory rate", vitals.rr, "/min", scoreRespiratoryRate);
   add("SpO2", vitals.spo2, "%", scoreSpo2);
-  parameters.push({ parameter: "Supplemental oxygen", value: vitals.onOxygen ? "Yes" : "Room air", points: vitals.onOxygen ? 2 : 0 });
+  if (vitals.onOxygen == null) missing.push("Supplemental oxygen");
+  else parameters.push({ parameter: "Supplemental oxygen", value: vitals.onOxygen ? "Yes" : "Room air", points: vitals.onOxygen ? 2 : 0 });
   add("Systolic BP", vitals.sbp, " mmHg", scoreSystolic);
   add("Heart rate", vitals.hr, "/min", scoreHeartRate);
   if (vitals.consciousness) {
@@ -90,7 +91,7 @@ export function computeEws(vitals: Vitals): EwsResult {
   const total = parameters.reduce((sum, item) => sum + item.points, 0);
   const singleRed = parameters.some((item) => item.points === 3);
   const risk: EwsRisk = total >= 7 ? "High" : total >= 5 ? "Medium" : singleRed ? "Low-medium" : "Low";
-  return { total, risk, parameters, singleRed, missing, response: ewsResponse(risk) };
+  return { total, risk, parameters, singleRed, missing, response: missing.length ? "Incomplete observations. Review abnormal findings now and confirm the missing values before interpreting the score." : ewsResponse(risk) };
 }
 
 export function ewsResponse(risk: EwsRisk): string {
@@ -111,7 +112,7 @@ export interface SepsisScreen {
   criteria: string[];
 }
 
-/** Simplified SIRS-based nurse sepsis screen used after a medium or high EWS. */
+/** Local teaching screen (neither SIRS nor a sepsis diagnosis) used after a medium or high EWS. */
 export function sepsisScreen(vitals: Vitals, suspectedInfection: boolean): SepsisScreen {
   const criteria: string[] = [];
   if (vitals.temp !== undefined && (vitals.temp > 38.3 || vitals.temp < 36)) criteria.push(`Temperature ${vitals.temp} °C`);

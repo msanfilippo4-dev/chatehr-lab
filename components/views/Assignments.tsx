@@ -225,6 +225,13 @@ function linkTarget(step: GuideStep): NavTarget | null {
   return { view: view as View, patient: step.link.patient, role: roleFromSlug(step.link.role), tab: step.link.tab };
 }
 
+const lectureFor: Record<string,[number,string][]> = {
+  "FORDMS-A1": [[2,"Data sources"],[3,"Patient identity and coding"]],
+  "FORDMS-A2": [[4,"Orders and results"],[5,"Note integrity"],[6,"Portal routing"]],
+  "FORDMS-A3": [[3,"Claims"],[9,"Exchange and population health"],[11,"Measurement"]],
+  "FORDMS-A4": [[8,"Decision support"],[10,"Implementation"],[11,"Monitoring"]],
+};
+
 function Guide({ assignment, events, progress, navigate }: { assignment: CourseAssignment; events: ProgressEvent[]; progress: AssignmentProgressResult; navigate: (target: NavTarget) => void }) {
   const guide = assignment.guide!;
   const checked = guide.parts.flatMap((part) => part.steps.filter((step) => step.check));
@@ -241,6 +248,12 @@ function Guide({ assignment, events, progress, navigate }: { assignment: CourseA
         <div className="guide-situation">
           <h3>Your situation</h3>
           <p>{guide.situation}</p>
+          {lectureFor[assignment.id] && <div className="guide-reading">Related lectures
+            {lectureFor[assignment.id].map(([week,label]) => <a key={week} href={"https://slides.fordms.com/w/"+week} target="_blank" rel="noreferrer">Week {week} · {label} ↗</a>)}
+          </div>}
+          {assignment.id === "FORDMS-A2" && <div className="critical-notice">
+            <strong>Practice boundary</strong> · These sample orders test decision support. A critical result needs direct clinical escalation under local policy. A task, an order or a voicemail alone cannot confirm that a clinician has assessed the patient. Use the case values only in FordMS.
+          </div>}
         </div>
         {guide.parts.map((part, index) => (
           <GuidePartCard key={part.title} part={part} index={index} events={events} progress={progress} navigate={navigate} />
@@ -284,7 +297,7 @@ function GuideStepRow({ step, number, done, navigate }: { step: GuideStep; numbe
       <div>
         <p className="step-text">{step.text}</p>
         {target && step.link && <NavLink target={target} navigate={navigate}>{step.link.label}</NavLink>}
-        {step.expect && <p className="expect"><span>You should see:</span> {step.expect}</p>}
+        {step.expect && <p className="expect"><span>You should see:</span> {step.expect.replace("Worklist under My tasks", "Worklist under Team tasks")}</p>}
       </div>
     </li>
   );

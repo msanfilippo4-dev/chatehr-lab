@@ -31,16 +31,18 @@ export function sexLabel(sex: string): string {
 }
 
 export function realAllergies(patient: Patient) {
-  return patient.allergies.filter((item) => item.allergen && !/no known|not yet reviewed/i.test(item.allergen));
+  return patient.allergies.filter((item) => item.allergen && !/no known|not yet reviewed|^NKDA$/i.test(item.allergen));
 }
 
 export function allergySummary(patient: Patient): { text: string; tone: "danger" | "good" | "neutral" } {
   const list = realAllergies(patient);
   if (list.length) {
-    return { text: `Allergies: ${list.map((item) => `${item.allergen.replace(/ \(.*\)/, "")}${item.reaction ? ` (${item.reaction.toLowerCase()})` : ""}`).join(", ")}`, tone: "danger" };
+    return { text: list.map((item) => `${item.type === "Intolerance" ? "Intolerance" : "Allergy"}: ${item.allergen.replace(/ \(.*\)/, "")}${item.reaction ? ` (${item.reaction.toLowerCase()})` : ""}`).join(" · "), tone: "danger" };
   }
   if (patient.allergies.some((item) => /not yet reviewed/i.test(item.allergen))) return { text: "Allergies not reviewed", tone: "neutral" };
-  return { text: "NKDA", tone: "good" };
+  if (patient.allergies.some(item => /no known drug allergies|^NKDA$/i.test(item.allergen))) return { text: "NKDA", tone: "good" };
+  if (patient.allergies.some(item => /no known allergies/i.test(item.allergen))) return { text: "No known allergies", tone: "good" };
+  return { text: "Allergies not documented", tone: "neutral" };
 }
 
 export function resultValue(result: PatientResult): string {
@@ -50,5 +52,21 @@ export function resultValue(result: PatientResult): string {
 }
 
 export function isAbnormal(result: PatientResult): boolean {
-  return Boolean(result.flag) && !/^normal$/i.test(result.flag);
+  return result.status !== "Pending" && Boolean(result.flag) && !/^normal$/i.test(result.flag);
+}
+
+/** Search each identifier as a whole. Allow either name order and familiar DOB formats. */
+export function matchesPatient(patient: Patient, query: string) {
+  const clean = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase();
+  const term = clean(query.trim());
+  if (!term) return true;
+  const dob = formatDob(patient.dob);
+  if ([patient.id, patient.mrn, patient.dob, dob, dob.replaceAll("/", ""), dob.replace(/\b0/g, "")].some(id => clean(id).includes(term))) return true;
+  const parts = term.split(/[,\s]+/).filter(Boolean);
+  return parts.length > 0 && parts.every(part => clean(patient.name).includes(part));
+}
+
+export function resultFlag(result: PatientResult) {
+  if (result.status === "Pending") return "—";
+  return result.flag || "Unflagged";
 }

@@ -15,6 +15,7 @@ import "@/app/v5-billing.css";
 import "@/app/v5-tickets.css";
 import "@/app/v5-views.css";
 import "@/app/v5-core.css";
+import "@/app/rounds.css";
 import { ConfirmDialog, InlineAlert, Panel, SimulationBadge } from "@/components/ui/primitives";
 import { Gradebook } from "@/components/instructor/Gradebook";
 import { AdminConsole } from "@/components/admin/AdminConsole";
@@ -264,6 +265,7 @@ function AccountShell({ initialView, auth }: { initialView?: View; auth: ReturnT
     readOnly: Boolean(preview),
     navigate: nav.navigate,
     chartTab: nav.chartTab,
+    basketId: nav.item,
     assignmentId: nav.assignment ?? (view === "Assignments" ? courseData.assignments[0]?.id : undefined),
   };
   const previewCourseData = preview && courseData
@@ -350,7 +352,7 @@ function AccountShell({ initialView, auth }: { initialView?: View; auth: ReturnT
               </div>
             )}
           </div>
-          {ready && !workspace.conflict && PATIENT_VIEWS.has(view) && selectedPatient && <PatientBanner patient={selectedPatient} />}
+          {ready && !workspace.conflict && PATIENT_VIEWS.has(view) && selectedPatient && <PatientBanner patient={selectedPatient} critical={state.inBasket.some(i => i.patientId === selectedPatient.id && i.kind === "Result" && i.priority === "Critical" && i.status === "Open")} />}
           <main id="practice-ehr-main" tabIndex={-1}>
             {!ready && view !== "Gradebook" && view !== "Admin" && <p className="empty">Preparing the workspace…</p>}
             {view === "Gradebook" && isStaff && <Gradebook courseRole={courseRole} onPreview={enterPreview} />}

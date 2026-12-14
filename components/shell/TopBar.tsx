@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { ROLE_BLURBS } from "@/lib/navigation";
-import { initials } from "@/lib/patient";
+import { initials, matchesPatient, formatDob } from "@/lib/patient";
 import type { CourseRole, Patient, Role } from "@/lib/types";
 
 interface Props {
@@ -37,7 +37,7 @@ export function TopBar(props: Props) {
         <span className="brand-mark" aria-hidden="true">F</span>
         <div>
           <strong>FordMS</strong>
-          <small>Fordham Health · HINF 6105 practice EHR</small>
+          <small>Fordham Health  ·  Training EHR</small>
         </div>
       </div>
       <PatientSearch patients={patients} onOpen={props.onOpenPatient} disabled={readOnly && !props.preview} />
@@ -101,9 +101,20 @@ function PatientSearch({ patients, onOpen, disabled }: { patients: Patient[]; on
   const [index, setIndex] = useState(0);
   const listId = useId();
   const search = query.trim().toLowerCase();
-  const matches = search.length < 2 ? [] : patients.filter(patient =>
-    [patient.name, patient.id, patient.mrn, patient.dob].some(value => value.toLowerCase().includes(search)),
-  ).slice(0, 6);
+  const matches = search.length < 2 ? [] : patients.filter(patient => matchesPatient(patient, search));
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "/" || event.metaKey || event.altKey || event.ctrlKey || event.defaultPrevented ||
+        document.querySelector('[aria-modal="true"], dialog[open]') ||
+        (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("input,textarea,select")))) return;
+      event.preventDefault();
+      input.current?.focus();
+      input.current?.select();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const expanded = open && matches.length > 0;
 
   function choose(id: string) {
@@ -117,14 +128,14 @@ function PatientSearch({ patients, onOpen, disabled }: { patients: Patient[]; on
     <div className="top-search" role="search">
       <Icon name="search" size={16} />
       <input
-        role="combobox"
+        ref={input} role="combobox" aria-keyshortcuts="/"
         aria-label="Find a patient"
         autoComplete="off"
         aria-autocomplete="list"
         aria-expanded={expanded}
         aria-controls={expanded ? listId : undefined}
         aria-activedescendant={expanded && matches[index] ? `${listId}-${index}` : undefined}
-        placeholder="Find a patient by name, MRN, or DOB"
+        placeholder="Patient lookup   ·   Name, MRN, DOB"
         disabled={disabled}
         value={query}
         onChange={(event) => { setQuery(event.target.value); setOpen(true); setIndex(0); }}
@@ -146,13 +157,14 @@ function PatientSearch({ patients, onOpen, disabled }: { patients: Patient[]; on
         }}
         onBlur={() => setOpen(false)}
       />
+      <kbd aria-hidden="true">/</kbd>
       {expanded && (
         <ul className="search-results" id={listId} role="listbox" aria-label="Matching patients">
           {matches.map((patient, i) => (
             <li key={patient.id} role="option" id={`${listId}-${i}`} aria-selected={i === index}
               onMouseDown={(event) => event.preventDefault()} onClick={() => choose(patient.id)}>
               <strong>{patient.name}</strong>
-              <span>MRN {patient.mrn} · DOB {patient.dob}</span>
+              <span>MRN {patient.mrn} · DOB {formatDob(patient.dob)}</span>
             </li>
           ))}
         </ul>
