@@ -32,7 +32,9 @@ export default async function GradesPage() {
         <div className="materials-heading">
           <p className="materials-kicker">Course standing</p>
           <h1>{staff ? "Class grades to date" : "My grades to date"}</h1>
-          <p>See your posted scores and outstanding work below. The provisional average uses the scores available here. Scored course weight shows how much of the syllabus is included.</p>
+          <p>The average includes posted grades and explicit missing-work zeros. Pending scores are excluded. Scored course weight reaches 100% when all components are graded.</p>
+          <p>FordMS labs count for 18%, EHR Go activities 1 and 3 for 12%, and the Crescent Health paper for 20%. EHR Go 2 and the Crescent presentation are excluded.</p>
+          <p>Once all six lab scores are recorded, the lowest percentage across both lab categories is dropped. The remaining labs in that category share its weight equally. Ties are resolved in your favor.</p>
           <p>Blackboard remains the gradebook of record.</p>
         </div>
         {staff ? <Roster records={records} /> : records[0] && <Breakdown record={records[0]} />}
@@ -50,23 +52,23 @@ function Roster({ records }: { records: CourseGradeRecord[] }) {
       <table className="grades-table grades-roster">
         <thead><tr>
           <th scope="col">Student</th><th scope="col">Scored average</th><th scope="col">Scored course weight</th>
-          <th scope="col">Whole-percent preview</th><th scope="col">Quizzes</th><th scope="col">FordMS submissions</th>
+          <th scope="col">Dropped lab</th><th scope="col">Quizzes</th><th scope="col">FordMS submissions</th>
           <th scope="col">EHR Go receipts</th><th scope="col">Live responses</th><th scope="col">Breakout weeks credited</th>
         </tr></thead>
         <tbody>{records.map((record, index) => {
-          const uploadableEhrGo = record.applied.filter((item) => item.status !== "Score not recorded in FordMS");
+          const uploadableEhrGo = record.applied;
           return <tr key={record.email}>
             <th scope="row"><a href={`#student-${index + 1}`}>{record.name || record.email}</a></th>
             <td><strong>{average(record.total)}</strong></td><td>{percentage(record.total.scoredWeight)}</td>
-            <td>{percentage(record.total.rounded)}</td><td>{percentage(record.quiz.score)}</td>
-            <td>{record.fordms.filter((item) => item.score != null || ["Revision requested", "Submitted · awaiting score"].includes(item.status)).length}/{record.fordms.length} received</td>
+            <td>{record.droppedLab?.label.split(" · ")[0] ?? "—"}</td><td>{percentage(record.quiz.score)}</td>
+            <td>{record.fordms.filter((item) => (item.score != null && !item.status.startsWith("Missing")) || ["Revision requested", "Submitted · awaiting score"].includes(item.status)).length}/{record.fordms.length} received</td>
             <td>{uploadableEhrGo.some((item) => item.status === "Receipts unavailable") ? "Unavailable" : `${uploadableEhrGo.filter((item) => item.status.startsWith("Answer sheet received")).length}/${uploadableEhrGo.length}`}</td>
             <td>{record.participation.responses ?? "Unavailable"}</td><td>{formatBreakoutWeeks(record.breakoutWeeks)}</td>
           </tr>;
         })}</tbody>
       </table>
     </div>
-    <p className="grades-hint">Whole-percent previews show ordinary rounding for review. Letter grades use the unrounded average and the syllabus scale.</p>
+    <p className="grades-hint">Letter grades use the unrounded average and the syllabus scale.</p>
     <section className="grades-details" aria-labelledby="student-breakdowns">
       <h2 id="student-breakdowns">Student breakdowns</h2>
       {records.map((record, index) => <details key={record.email}>
@@ -90,12 +92,12 @@ function Breakdown({ record }: { record: CourseGradeRecord }) {
       <div><small>Scored average</small><strong>{average(record.total)}</strong></div>
       <div><small>Scored course weight</small><strong>{percentage(record.total.scoredWeight)}</strong></div>
     </div>
-    {curveDate && <p className="grades-curve-note">Quiz and participation scores reflect the 80% minimum curve as of {curveDate}.</p>}
+    {curveDate && <p className="grades-curve-note">Scores updated {curveDate}. The 80% floor for completed labs excludes missing work.</p>}
     <div className="grades-table-wrap" role="region" aria-label="Course component breakdown" tabIndex={0}>
       <table className="grades-table">
         <thead><tr><th scope="col">Course component</th><th scope="col">Weight</th><th scope="col">Score</th><th scope="col">Status</th></tr></thead>
         <tbody>{record.components.map((item) => <tr key={item.label}>
-          <th scope="row">{item.label}</th><td>{percentage(item.weight)}</td><td>{percentage(item.score)}</td><td>{item.status}</td>
+          <th scope="row">{item.label}</th><td>{percentage(item.weight)}</td><td>{percentage(item.score)}</td><td>{item.dropped && <strong>Dropped · </strong>}{item.status}</td>
         </tr>)}</tbody>
       </table>
     </div>

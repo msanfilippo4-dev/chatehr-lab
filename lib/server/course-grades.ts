@@ -1,7 +1,7 @@
 import "server-only";
 import { defaultAssignments } from "../assignments";
 import type { CourseAssignment } from "../config/types";
-import { COURSE_GRADE_WEIGHTS as weight, gradeToDate, type GradeComponent } from "../course-grades";
+import { COURSE_GRADE_WEIGHTS as weight, dropLowestLab, gradeToDate, type GradeComponent } from "../course-grades";
 import type { EhrgoSubmission } from "../ehrgo-materials";
 import { loadEffectiveAssignments } from "./config";
 import { createCourseAdminClient, type AdminClient } from "./course-db";
@@ -53,7 +53,7 @@ async function participationFor(admin: AdminClient, email?: string) {
   }
 }
 
-function makeRecord(input: {
+export function makeRecord(input: {
   email: string;
   name: string | null;
   assignments: CourseAssignment[];
@@ -66,15 +66,27 @@ function makeRecord(input: {
   const { email, name, assignments, submissions, quiz, ehrGo, participation, published } = input;
   const fordms: GradeComponent[] = assignments.map((assignment) => {
     const entry = submissions.find((item) => item.assignment_id === assignment.id);
+    const decision = published?.labDecisions?.find((item) => item.assignmentId === assignment.id);
+    const label = `${assignment.id.replace(/^FORDMS-/, "")} · ${assignment.shortTitle}`;
+    const weight = assignment.weightPercent;
+    // Never infer a zero from a missing row. A later receipt takes precedence.
+    if (decision && !entry?.submitted_at && entry?.status !== "graded") {
+      if (decision.source === "missing") return { label, weight, score: 0, status: "Missing · 0% recorded" };
+      const raw = decision.points.reduce((sum, points) => sum + points, 0);
+      const source = decision.source === "email" ? "Emailed submission" : "Recovered work";
+      const floor = raw < 80 ? ` · 80% floor (rubric ${raw}%)` : "";
+      const breakdown = decision.points.map((v, i) => `${v}/${assignment.rubric[i].points}`).join(", ");
+      return { label, weight, score: Math.max(80, raw), status: `${source} · Graded${floor} · Rubric in order ${breakdown}. ${decision.feedback}` };
+    }
     const score = entry?.status === "graded" && entry.score != null ? Number(entry.score) : null;
     const status = score != null ? "Graded" : entry?.status === "revision_requested" || entry?.status === "returned"
       ? "Revision requested" : entry?.submitted_at ? "Submitted · awaiting score" : assignment.releaseState === "hidden" ? "Not released" : "No FordMS submission";
     const adjusted = score != null && score < 80;
-    return { label: `${assignment.id.replace(/^FORDMS-/, "")} · ${assignment.shortTitle}`, weight: assignment.weightPercent, score: adjusted ? 80 : score, status: adjusted ? `Graded · 80% floor (rubric ${score}%)` : status };
+    return { label, weight, score: adjusted ? 80 : score, status: adjusted ? `Graded · 80% floor (rubric ${score}%)` : status };
   });
   const activities = EHRGO_ACTIVITIES.filter((activity) => activity.category === "assigned");
-  // The syllabus counts three EHR Go activities equally within the 12% share. Activity 2 has no FordMS receipt type yet.
-  const perActivity = weight.ehrGo / 3;
+  // The two assigned activities share the full EHR Go category.
+  const perActivity = weight.ehrGo / activities.length;
   const applied: GradeComponent[] = activities.map((activity) => {
     const matching = ehrGo?.filter((receipt) => receipt.activityId === activity.id) ?? [];
     const latest = matching[0];
@@ -82,17 +94,17 @@ function makeRecord(input: {
     const gradedReceipt = matching.find((receipt) => published?.ehrGo?.some((item) => item.submissionId === receipt.id));
     const grade = gradedReceipt ? published?.ehrGo?.find((item) => item.submissionId === gradedReceipt.id) : undefined;
     const newerRevision = Boolean(latest && gradedReceipt && latest.id !== gradedReceipt.id);
+    const missing = activity.id === "11307" && published?.missingEhrGo3 && ehrGo != null && !latest;
     const status = grade
       ? `Answer sheet received · Graded${newerRevision ? " (newer revision received)" : ""} · ${grade.feedback}`
-      : ehrGo == null ? "Receipts unavailable" : latest ? "Answer sheet received · awaiting score" : "No FordMS answer sheet";
+      : missing ? "Missing · 0% recorded" : ehrGo == null ? "Receipts unavailable" : latest ? "Answer sheet received · awaiting score" : "No FordMS answer sheet";
     return {
       label: `EHR Go ${activity.id === "74" ? "Activity 1" : "Activity 3"} · ${activity.title}`,
       weight: perActivity,
-      score: grade?.score ?? null,
+      score: grade?.score ?? (missing ? 0 : null),
       status,
     };
   });
-  applied.splice(1, 0, { label: "EHR Go Activity 2 · Data querying and analytics", weight: perActivity, score: null, status: "Score not recorded in FordMS" });
   const finalizedQuizCount = quiz?.weeks.filter(({ best }) => best != null).length ?? 0;
   const quizStatus = quiz == null ? "Quiz records unavailable" : finalizedQuizCount
     ? `${finalizedQuizCount}/${quiz.weeks.length} submitted${quiz.droppedWeek == null ? "" : ` · Week ${quiz.droppedWeek} dropped`}`
@@ -105,17 +117,19 @@ function makeRecord(input: {
   const participationComponent = {
     label: "Participation and breakouts", weight: weight.participation,
     score: published?.participation ?? null,
-    status: published ? "Curved · 75% polls / 25% breakouts" : "Instructor score pending",
+    status: published?.pollResponses != null
+      ? `Curved · ${published.pollResponses} poll responses · ${published.breakoutWeeks?.length ?? 0} breakout weeks · Includes poll grace`
+      : published ? "Curved · 75% polls / 25% breakouts" : "Instructor score pending",
   };
   const outside: GradeComponent[] = [
     { label: "AI project concept brief", weight: weight.aiBrief, score: published?.conceptBrief ?? null, status: published?.conceptBrief != null ? "Graded · team submission" : "Score not recorded in FordMS" },
-    { label: "AI project final package and demonstration", weight: weight.aiFinal, score: null, status: "Score not recorded in FordMS" },
-    { label: "Crescent Health paper", weight: weight.crescentPaper, score: null, status: "Score not recorded in FordMS" },
-    { label: "Crescent Health presentation", weight: weight.crescentPresentation, score: null, status: "Score not recorded in FordMS" },
+    { label: "AI project final package and demonstration", weight: weight.aiFinal, score: published?.aiFinal?.score ?? null, status: published?.aiFinal ? `Graded · ${published.aiFinal.feedback}` : "Score not recorded in FordMS" },
+    { label: "Crescent Health paper", weight: weight.crescentPaper, score: published?.crescentPaper ? published.crescentPaper.points / 75 * 100 : null, status: published?.crescentPaper ? `Graded · ${published.crescentPaper.points}/75. ${published.crescentPaper.feedback}` : "Score not recorded in FordMS" },
   ];
-  const components = [...fordms, ...applied, quizComponent, participationComponent, ...outside];
+  const labs = dropLowestLab(fordms, applied);
+  const components: GradeComponent[] = [...labs.fordms, ...labs.applied, quizComponent, participationComponent, ...outside];
   return {
-    email, name, components, fordms, applied, quiz: quizComponent, participation, breakoutWeeks: published?.breakoutWeeks ?? null, publishedAsOf: published?.asOf ?? null,
+    email, name, components, ...labs, quiz: quizComponent, participation, breakoutWeeks: published?.breakoutWeeks ?? null, publishedAsOf: published?.asOf ?? null,
     quizWeeks: quiz?.weeks.map((item) => ({ ...item, dropped: item.week === quiz.droppedWeek })) ?? [],
     total: gradeToDate(components),
   };
