@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { defaultAssignments } from "../assignments";
 import { defaultCourseConfig } from "../config/defaults";
 import { mergeConfig } from "../config/merge";
@@ -14,6 +15,29 @@ export interface LoadedConfig {
   invalidSections: { section: string; problems: string[] }[];
 }
 
+// v5 saved a full copy of each guide, including untouched defaults. Refresh only
+// the original teaching text from 7d1b28f. Keep edited guides and every course
+// setting, requirement, rubric, grade and release as published.
+const previousGuides: Record<string, string> = {
+  "FORDMS-A1": "b93250b7e980f692b5c2f06acc0adfff43b5844ce11b772749a0f048084b4bc5",
+  "FORDMS-A2": "92915d425dd5c0d56c5b2b81f31a609243fff93cb7b9c3e46b67d843bdd5f919",
+  "FORDMS-A3": "8d11668024e74feafcff5644a256e23f2b2b0548061ec05e2aeea35051109fa4",
+  "FORDMS-A4": "50a647c66de26cd4ddd8184c345dbf110438133dd3f302f35a0782d565b53676",
+};
+
+export function refreshGuide(assignment: CourseAssignment): CourseAssignment {
+  const original = previousGuides[assignment.id];
+  if (!original) return assignment;
+  const { scenario, guide, workflow } = assignment;
+  // Database JSON keys can arrive in any order. Preserve step and part order.
+  const content = JSON.stringify({ scenario, guide, workflow }, (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+  if (createHash("sha256").update(content).digest("hex") !== original) return assignment;
+  const current = defaultAssignments.find(a => a.id === assignment.id);
+  return current ? { ...assignment, scenario: current.scenario, guide: current.guide, workflow: current.workflow } : assignment;
+}
+
 export async function loadPublishedConfig(admin: AdminClient): Promise<LoadedConfig> {
   const { data, error } = await admin.from("ehr_config_versions").select("version,config,published_at").eq("status", "published").maybeSingle();
   if (error) {
@@ -23,6 +47,7 @@ export async function loadPublishedConfig(admin: AdminClient): Promise<LoadedCon
   }
   if (!data) return { config: defaultCourseConfig, version: 0, publishedAt: null, invalidSections: [] };
   const merged = mergeConfig(defaultCourseConfig, data.config);
+  merged.config.assignments = merged.config.assignments.map(refreshGuide);
   merged.config.meta = { ...merged.config.meta, version: data.version };
   return { config: merged.config, version: data.version, publishedAt: data.published_at, invalidSections: merged.invalidSections };
 }

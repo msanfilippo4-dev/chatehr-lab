@@ -12,8 +12,8 @@ export const assignmentBenchmarks: Record<string, string[]> = {
   ],
   "FORDMS-A2": [
     "The SOAP note keeps right-sided laterality and does not claim a neurologic exam; corrections use an amendment, never an edit.",
-    "Lisinopril for Marcus Reed triggers the potassium interaction warning; a strong student does not override it (potassium binder plus repeat BMP is reasonable).",
-    "Result follow-up names an owner and due date; acknowledgment alone is not loop closure.",
+    "Look for direct contact with the covering clinician and patient before the order exercise. The learner should leave the lisinopril warning in place and practice ordering two labs.",
+    "The learner should name the responsible clinician and document who responded, when and what happened next.",
     "eMAR: the roommate wristband is a hard stop, succinate ER is a look-alike hard stop, and 50 mg for a 25 mg order is a dose mismatch; holding with 'wrong strength dispensed; pharmacy notified' is the model answer. An override needs a specific, defensible reason.",
     "TKT-1041: pharmacy stocks 50 mg tablets for a 25 mg order (scanner is correct). TKT-1042: critical result routed to an out-of-office NP with no delegate; escalation rule excludes ambulatory. TKT-1043: AI scribe draft accepted without correction; no post-signature edit.",
   ],

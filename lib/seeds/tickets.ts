@@ -42,7 +42,7 @@ const seeds: Seed[] = [
     requester: "Dana Okafor",
     requesterRole: "Clinical informatics manager",
     subject: "Marcus Reed's critical potassium sat in an inbox all weekend. Find out why.",
-    body: "Potassium 6.1 resulted Saturday morning and nobody acted until Monday. The lab says they called. I need the root cause and a fix before this happens again. Start with the In Basket routing and who the result went to.",
+    body: "The lab says they called Saturday about a potassium of 6.1. I can’t find a reply. Who got the report? Check the call log and the inbox, then tell me how we can make sure someone responds on weekends.",
     openedAt: "2026-09-21T08:12:00-04:00",
     patientId: "PT-002",
     links: [

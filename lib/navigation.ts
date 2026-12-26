@@ -126,7 +126,7 @@ export function hrefFor(target: Omit<Partial<NavTarget>, "view"> & { view: View 
   if (target.patient) params.set("patient", target.patient);
   if (target.role) params.set("role", ROLE_SLUGS[target.role as Role] ?? String(target.role));
   if (view === "Assignments" && target.assignment) params.set("assignment", target.assignment);
-  if (target.view === "In Basket" && target.item) params.set("item", target.item);
+  if ((view === "In Basket" || view === "Tickets") && target.item) params.set("item", target.item);
   if (target.tab) params.set("tab", target.tab.toLowerCase());
   return `/?${params.toString()}`;
 }

@@ -112,7 +112,7 @@ export interface RoutingRule { categoryId: string; keywordPattern: string; route
 export interface AssignmentRubricItem { criterion: string; points: number; standard: string }
 
 /** An in-app deep link: view name plus optional patient, simulated role, and chart tab. */
-export interface GuideLink { label: string; view: string; patient?: string; role?: string; tab?: string }
+export interface GuideLink { label: string; view: string; item?: string; patient?: string; role?: string; tab?: string }
 
 export interface GuideStep {
   text: string;

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { NavLink } from "@/components/ui/NavLink";
+import { urgentResults, resultStatus } from "@/lib/clinical/handoff";
 import { Field, InlineAlert, PageHeader, Panel, SimulationBadge, Status } from "@/components/ui/primitives";
 import type { RoutingRule } from "@/lib/config/types";
 import { resultValue } from "@/lib/patient";
@@ -35,7 +37,10 @@ export function Portal(props: ViewProps) {
         actions={<SimulationBadge />}
       />
       <div className="grid two-one">
-        <Panel title="Portal inbox" subtitle={`${patientMessages.length} message(s) for ${patient.name}`}>
+        <Panel title="Portal inbox" subtitle={`${patient.name} · ${patientMessages.length} ${patientMessages.length === 1 ? "message" : "messages"}`}>
+          {urgentResults(state,patient.id).map(i => <NavLink key={i.id} navigate={props.navigate} target={{view:"In Basket", role:i.pool, item:i.id, patient:patient.id}} className="critical-notice" icon={null}>
+            {i.subject} · {resultStatus(state,i)}. Check clinician contact before replying ›
+          </NavLink>)}
           {patientMessages.map((message) => <MessageCard key={message.id} {...props} message={message} />)}
           {!patientMessages.length && <p className="empty">No portal messages for {patient.name}.</p>}
           {patient.proxyAccess?.length ? (
@@ -50,10 +55,11 @@ export function Portal(props: ViewProps) {
   );
 }
 
-function MessageCard({ config, dispatch, message, readOnly }: ViewProps & { message: PortalMessage }) {
+function MessageCard({ state, navigate, config, dispatch, message, readOnly }: ViewProps & { message: PortalMessage }) {
   const suggestion = suggestedRoute(config.routingRules, `${message.subject} ${message.body}`);
   const pools = [...new Set([...config.routingRules.map((rule) => rule.routeTo), GENERAL_POOL])];
-  const [routeTo, setRouteTo] = useState(suggestion?.routeTo ?? GENERAL_POOL);
+  const [routeTo, setRouteTo] = useState(suggestion?.routeTo ?? "");
+  const linked = state.inBasket.find(i => i.patientId === message.patientId && i.messageId === message.id);
   const category = config.messageCategories.find((item) => item.id === suggestion?.categoryId);
   const spanish = SPANISH_HINT.test(`${message.subject} ${message.body}`);
   const statusText = `${message.status}${message.routedTo ? ` → ${message.routedTo}` : ""}`;
@@ -68,6 +74,10 @@ function MessageCard({ config, dispatch, message, readOnly }: ViewProps & { mess
         <Status tone={message.status === "New" ? "warn" : "good"}>{statusText}</Status>
       </header>
       <p lang={spanish ? "es" : undefined}>{message.body}</p>
+      {linked && <div className="context-links"><NavLink target={{view:"In Basket",role:linked.pool,item:linked.id,patient:linked.patientId}} navigate={navigate} className="text-link" icon={null}>
+        {linked.outcome ?? (linked.aiDraft ? "Review draft reply" : "Open request")} ›
+      </NavLink></div>}
+      {linked?.reply && <p className="prior-vitals"><strong>Recorded reply</strong> · {linked.reply}</p>}
       {message.status === "New" && (
         <div className="form-stack">
           {suggestion ? (
@@ -77,16 +87,17 @@ function MessageCard({ config, dispatch, message, readOnly }: ViewProps & { mess
           )}
           <Field label="Route to">
             <select value={routeTo} onChange={(event) => setRouteTo(event.target.value)} disabled={readOnly}>
-              {pools.map((pool) => <option key={pool}>{pool}</option>)}
+              {!suggestion && <option value="">Choose a team</option>}
+              {pools.filter(pool => pool !== GENERAL_POOL).map(pool => <option key={pool}>{pool}</option>)}
             </select>
           </Field>
           <div className="button-row">
-            <button disabled={readOnly} onClick={() => dispatch({ type: "routeMessage", id: message.id, routedTo: routeTo, categoryId: suggestion?.categoryId })}>Route message</button>
-            <button disabled={readOnly} onClick={() => dispatch({ type: "resolveMessage", id: message.id })}>Mark resolved</button>
+            <button disabled={readOnly || !routeTo} onClick={() => dispatch({ type: "routeMessage", id: message.id, routedTo: routeTo, categoryId: suggestion?.categoryId })}>Route message</button>
+            {!linked && <button disabled={readOnly} onClick={() => dispatch({ type: "resolveMessage", id: message.id })}>Mark resolved</button>}
           </div>
         </div>
       )}
-      {message.status === "Routed" && (
+      {message.status === "Routed" && linked?.status !== "Open" && (
         <div className="button-row">
           <button disabled={readOnly} onClick={() => dispatch({ type: "resolveMessage", id: message.id })}>Mark resolved</button>
         </div>
@@ -96,7 +107,8 @@ function MessageCard({ config, dispatch, message, readOnly }: ViewProps & { mess
 }
 
 function PatientView({ patient, dispatch, readOnly }: ViewProps) {
-  const [reconcileNote, setReconcileNote] = useState("My medication list is missing a medicine I take, or shows one I stopped.");
+  const [reconcileNote, setReconcileNote] = useState("");
+  const [sent,setSent] = useState(false);
   const proxy = patient.proxyAccess?.[0];
   // The full-access adolescent case intentionally exposes a confidential-note
   // indicator for the privacy ticket. A scheduling delegate has no chart access.
@@ -137,9 +149,13 @@ function PatientView({ patient, dispatch, readOnly }: ViewProps) {
           </>
         )}
         <Field label="Report a difference in your record">
-          <textarea rows={3} value={reconcileNote} onChange={(event) => setReconcileNote(event.target.value)} disabled={readOnly} />
+          <textarea rows={3} placeholder="Which medicine or dose looks different?" value={reconcileNote} onChange={(event) => {setSent(false);setReconcileNote(event.target.value);}} disabled={readOnly} />
         </Field>
-        <button disabled={readOnly} onClick={() => dispatch({ type: "reconciliationRequest", patientId: patient.id, detail: reconcileNote.trim() || "Medication list review requested" })}>Send reconciliation request</button>
+        <button disabled={readOnly || !reconcileNote.trim()} onClick={() => {
+          dispatch({type:"reconciliationRequest",patientId:patient.id,detail:reconcileNote.trim()});
+          setSent(true); setReconcileNote("");
+        }}>Send reconciliation request</button>
+        {sent && <p role="status">Request recorded for staff review. The medication list is unchanged.</p>}
       </div>
       {exposed.length > 0 && (
         <InlineAlert tone="danger" title="Confidential note visible to proxy">

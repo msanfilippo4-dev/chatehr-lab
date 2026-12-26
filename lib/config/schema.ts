@@ -66,7 +66,7 @@ export const RequirementSchema = z.object({
   anyOf: z.array(z.string().refine(isActionId, "Unknown action identifier")).max(4).optional(),
 });
 
-const GuideLinkSchema = z.object({ label: short, view: short, patient: id.optional(), role: short.optional(), tab: short.optional() });
+const GuideLinkSchema = z.object({ label: short, view: short, item: id.optional(), patient: id.optional(), role: short.optional(), tab: short.optional() });
 const GuideCheckSchema = z.object({ action: z.string().refine(isActionId, "Unknown action identifier"), contextMatch: z.string().max(60).optional(), anyOf: z.array(z.string().refine(isActionId)).max(4).optional() });
 export const GuideStepSchema = z.object({ text: text, link: GuideLinkSchema.optional(), expect: text.optional(), check: GuideCheckSchema.optional() });
 export const GuidePartSchema = z.object({ title: short, minutes: z.number().int().min(1).max(180), steps: z.array(GuideStepSchema).min(1).max(15), tip: text.optional() });

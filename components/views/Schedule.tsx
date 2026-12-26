@@ -2,6 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { Field, InlineAlert, KpiRow, PageHeader, Panel, SimulationBadge, Status, Tip } from "@/components/ui/primitives";
+import { NavLink } from "@/components/ui/NavLink";
+import { visitActions } from "@/lib/clinical/visits";
+import { toMinutes, SIM_CLOCK } from "@/lib/clinical/mar";
 import { SIMULATION_DATE } from "@/lib/seed";
 import type { Appointment } from "@/lib/types";
 import { nowIso, type ViewProps } from "./shared";
@@ -33,7 +36,8 @@ export function Schedule(props: ViewProps) {
     const day = new Date(`${form.date}T12:00:00`).getDay();
     const slot = provider.availability.find((item) => item.day === day);
     if (!slot) return `${provider.name} does not have clinic hours on that day.`;
-    if (form.time < slot.start || form.time >= slot.end) return `${provider.name} sees patients from ${slot.start} to ${slot.end} on that day.`;
+    if (form.date >= "2026-09-18" && form.date <= SIMULATION_DATE && provider.id === "PRV-BROOKS") return "Sam Brooks is away through Sep 21. Choose a covering clinician.";
+    if (form.time < slot.start || toMinutes(form.time) + (visitType?.durationMinutes ?? 0) > toMinutes(slot.end)) return `${provider.name} sees patients from ${slot.start} to ${slot.end} on that day.`;
     return null;
   }
 
@@ -41,15 +45,26 @@ export function Schedule(props: ViewProps) {
     event.preventDefault();
     if (!provider || !visitType) return;
     const keys = config.appointmentRules.conflictKeys;
+    const overlaps = (a:Appointment) => toMinutes(a.time) < toMinutes(form.time) + visitType.durationMinutes &&
+      toMinutes(form.time) < toMinutes(a.time) + a.duration;
     const conflict = state.appointments.find((a) =>
       a.id !== rescheduleId
       && a.status !== "Canceled"
       && a.status !== "No-show"
       && (!keys.includes("date") || a.date === form.date)
-      && (!keys.includes("time") || a.time === form.time)
+      && (!keys.includes("time") || overlaps(a))
       && (!keys.includes("provider") || a.provider === provider.name));
     if (conflict) {
-      setMessage({ text: `Conflict: ${provider.name} already has ${conflict.visitType} at ${form.time} on ${form.date}. Choose another time or provider.`, tone: "error" });
+      setMessage({ text: `Conflict: ${provider.name} already has a ${conflict.duration}-minute visit starting at ${conflict.time} on ${form.date}. Choose another time or provider.`, tone: "error" });
+      return;
+    }
+    if (state.appointments.some(a => a.id !== rescheduleId && a.patientId === form.patientId && a.date === form.date &&
+        a.status !== "Canceled" && a.status !== "No-show" && overlaps(a))) {
+      setMessage({ text: "Conflict. This patient already has a visit during that time.", tone: "error" });
+      return;
+    }
+    if (form.date < SIMULATION_DATE || (form.date === SIMULATION_DATE && toMinutes(form.time) < toMinutes(SIM_CLOCK) + config.appointmentRules.minLeadMinutes)) {
+      setMessage({ text: "Choose a time after the current clinic time and within booking hours.", tone:"error" });
       return;
     }
     const availability = availabilityProblem();
@@ -77,7 +92,7 @@ export function Schedule(props: ViewProps) {
       setMessage({ text: "Appointment rescheduled. The original identifier and its change history are preserved.", tone: "success" });
       setRescheduleId(null);
     } else {
-      const appointment: Appointment = { id: makeId("APT"), ...changes, status: "Scheduled" };
+      const appointment: Appointment = { id: makeId("APT"), ...changes, createdAt: nowIso(), status: "Scheduled" };
       dispatch({ type: "createAppointment", appointment });
       setMessage({ text: "Appointment created. The schedule and patient record now show the new visit.", tone: "success" });
     }
@@ -110,7 +125,7 @@ export function Schedule(props: ViewProps) {
       <PageHeader
         eyebrow="Front office"
         title="Schedule"
-        subtitle={`Conflicts are checked by ${config.appointmentRules.conflictKeys.join(", ")}; provider hours and daily template limits also apply.`}
+        subtitle={`Clinic time ${SIM_CLOCK} ET. Check in today’s arrivals. Mark a missed visit after ${config.appointmentRules.noShowAfterMinutes} minutes.`}
         actions={<SimulationBadge />}
       />
       <KpiRow items={kpis} />
@@ -130,7 +145,7 @@ export function Schedule(props: ViewProps) {
         >
           <form className="form-stack panel-pad" onSubmit={submit}>
             <Field label="Patient">
-              <select value={form.patientId} onChange={(e) => setForm({ ...form, patientId: e.target.value })} disabled={readOnly}>
+              <select value={form.patientId} onChange={(e) => setForm({ ...form, patientId: e.target.value })} disabled={readOnly || !!rescheduleId}>
                 {state.patients.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.mrn}</option>)}
               </select>
             </Field>
@@ -176,15 +191,13 @@ export function Schedule(props: ViewProps) {
   );
 }
 
-function AppointmentTable({ state, dispatch, config, readOnly, onReschedule, cancelId, setCancelId }: ViewProps & {
+function AppointmentTable({ state, dispatch, config, navigate, readOnly, onReschedule, cancelId, setCancelId }: ViewProps & {
   onReschedule: (appointment: Appointment) => void;
   cancelId: string | null;
   setCancelId: (id: string | null) => void;
 }) {
   const [cancelReason, setCancelReason] = useState(config.appointmentRules.cancellationReasons[0] ?? "Patient request");
   const sorted = [...state.appointments].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
-  const reminderDue = (a: Appointment) => !a.reminderSentAt && a.status === "Scheduled" && a.date >= SIMULATION_DATE;
-
   return (
     <Panel title="Appointments" subtitle={`${sorted.length} appointments in this workspace`}>
       <table className="schedule-table">
@@ -194,12 +207,13 @@ function AppointmentTable({ state, dispatch, config, readOnly, onReschedule, can
         <tbody>
           {sorted.map((a) => {
             const patient = state.patients.find((p) => p.id === a.patientId);
+            const actions = visitActions(a, config.appointmentRules);
             return (
               <tr key={a.id} className={a.date === SIMULATION_DATE ? "today-row" : ""}>
                 <td>{a.date}</td>
                 <td><strong>{a.time}</strong></td>
                 <td>
-                  {patient?.name}
+                  {patient && <NavLink target={{view:"Patients",patient:patient.id}} navigate={navigate} icon={null} className="text-link">{patient.name}</NavLink>}
                   {patient && patient.pronouns === "they/them" && <small>{patient.pronouns}</small>}
                 </td>
                 <td>{a.provider}</td>
@@ -216,14 +230,14 @@ function AppointmentTable({ state, dispatch, config, readOnly, onReschedule, can
                   {a.status === "Scheduled" && (
                     <>
                       <button disabled={readOnly} onClick={() => onReschedule(a)}>Reschedule</button>
-                      <button disabled={readOnly} onClick={() => dispatch({ type: "updateAppointmentStatus", id: a.id, status: "Checked in" })}>Check in</button>
-                      {reminderDue(a) && <button disabled={readOnly} onClick={() => dispatch({ type: "sendReminder", id: a.id })}>Send reminder</button>}
-                      <button
+                      {actions.checkIn && <button disabled={readOnly} onClick={() => dispatch({ type: "updateAppointmentStatus", id: a.id, status: "Checked in" })}>Check in</button>}
+                      {actions.remind && <button disabled={readOnly} onClick={() => dispatch({ type: "sendReminder", id: a.id })}>Send reminder</button>}
+                      {actions.noShow && <button
                         disabled={readOnly}
                         onClick={() => dispatch({ type: "updateAppointmentStatus", id: a.id, status: "No-show", reason: `No arrival within ${config.appointmentRules.noShowAfterMinutes} minutes` })}
                       >
                         No-show
-                      </button>
+                      </button>}
                       <button disabled={readOnly} onClick={() => setCancelId(a.id)}>Cancel</button>
                     </>
                   )}

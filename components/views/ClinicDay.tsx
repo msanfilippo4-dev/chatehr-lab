@@ -4,9 +4,10 @@ import { useState } from "react";
 import { NavLink } from "@/components/ui/NavLink";
 import { Status } from "@/components/ui/primitives";
 import { ageOn, allergySummary, formatDob } from "@/lib/patient";
+import { bedsideReadings, bedsideSummary, caseBrief } from "@/lib/clinical/handoff";
 import { SIM_CLOCK, slotState } from "@/lib/clinical/mar";
 import { SIMULATION_DATE } from "@/lib/seed";
-import type { Patient } from "@/lib/types";
+import type { Appointment, Patient } from "@/lib/types";
 import type { ViewProps } from "./shared";
 import { UnitMap } from "./UnitMap";
 
@@ -48,7 +49,7 @@ export function ClinicDay({ state, navigate }: Context) {
     .sort((a,b) => a.location!.localeCompare(b.location!));
   const appointments = state.appointments.filter(a => a.date === day && (!provider || a.provider === provider) &&
     (status ? a.status === status : a.status !== "Canceled")).sort((a,b) => a.time.localeCompare(b.time));
-  const active = appointments.find(a => a.id === visit) ?? appointments.find(a => a.status === "Checked in") ?? appointments[0];
+  const active = appointments.find(a => a.id === visit) ?? appointments.filter(a => a.status === "Checked in").at(-1) ?? appointments[0];
   const patient = unit ? beds.find(p => p.id === bed) ?? beds[0] : state.patients.find(p => p.id === active?.patientId);
   const providers = [...new Set(state.appointments.map(a => a.provider))].sort();
   const dates = new Set(state.appointments.filter(a => a.status !== "Canceled").map(a => a.date));
@@ -88,13 +89,14 @@ export function ClinicDay({ state, navigate }: Context) {
         </div>
         <div className="table-scroll">
           <table aria-label="Clinic appointments">
-            <thead><tr><th>Time</th><th>Patient / MRN</th><th>Visit type</th><th>Provider</th><th>Status</th></tr></thead>
+            <thead><tr><th>Time</th><th>Patient / MRN</th><th>Reason for visit</th><th>Provider</th><th>Status</th></tr></thead>
             <tbody>{appointments.map(a => {
               const p = state.patients.find(p => p.id === a.patientId);
               return <tr key={a.id} className={a.id === active?.id ? "is-current" : ""} onClick={() => selectVisit(a.id)}>
                 <td><button aria-pressed={active?.id === a.id} aria-label={"Preview " + (p?.name ?? a.patientId) + " at " + a.time}>{a.time}</button><small>{a.duration} min</small></td>
                 <td>{p ? <NavLink target={{view:"Patients",patient:p.id}} navigate={navigate} className="text-link" icon={null}>{p.name}</NavLink> : a.patientId}<small>{p?.mrn}</small></td>
-                <td className="visit-type">{a.visitType}</td><td className="visit-provider">{a.provider}</td>
+                <td className="visit-type">{p && a.date === SIMULATION_DATE && !a.createdAt && caseBrief(p)
+                  ? <>{caseBrief(p)?.reason}<small>{a.visitType}</small></> : a.visitType}</td><td className="visit-provider">{a.provider}</td>
                 <td><Status tone={a.status === "Checked in" ? "good" : a.status === "No-show" ? "danger" : "neutral"}>{a.status}</Status></td>
               </tr>;
             })}</tbody>
@@ -102,14 +104,15 @@ export function ClinicDay({ state, navigate }: Context) {
         </div>
         {!appointments.length && <p className="chart-help">No visits match these filters. <button onClick={() => {change(SIMULATION_DATE);filter("");setStatus("");}}>Show today’s visits</button></p>}
       </div>}
-      {patient ? <Preview patient={patient} state={state} navigate={navigate} unit={unit} /> : <div className="preview">No patient selected.</div>}
+      {patient ? <Preview appointment={unit ? undefined : active} patient={patient} state={state} navigate={navigate} unit={unit} /> : <div className="preview">No patient selected.</div>}
     </div>
   </section>;
 }
 
-function Preview({patient:p, state, navigate, unit}: Context & {patient:Patient;unit:boolean}) {
+function Preview({patient:p, state, navigate, unit, appointment}: Context & {patient:Patient;unit:boolean;appointment?:Appointment}) {
   const allergy = allergySummary(p);
-  const critical = state.inBasket.find(i => i.priority === "Critical" && i.status === "Open" && i.patientId === p.id);
+  const brief = unit || (appointment?.date === SIMULATION_DATE && !appointment.createdAt) ? caseBrief(p) : undefined;
+  const latest = unit && bedsideReadings(state,p.id)[0];
   return <aside className="preview" aria-label="Patient preview" aria-live="polite">
     <div><small>{unit ? p.location : "Visit preview"}</small>
       <h2>{p.name}</h2><span>{ageOn(p.dob)} y · DOB {formatDob(p.dob)} · MRN {p.mrn}</span></div>
@@ -123,14 +126,20 @@ function Preview({patient:p, state, navigate, unit}: Context & {patient:Patient;
         <NavLink navigate={navigate} target={{view:"Encounter",patient:p.id}} icon={null}>Encounter</NavLink>
       </>}
     </div>
-    {critical && <NavLink navigate={navigate} target={{view:"In Basket",item:critical.id,role:critical.pool}} className="critical-notice" icon={null}>{critical.subject} · Review ›</NavLink>}
+    {brief && <div className="visit-focus">
+      <small>{brief.reason}</small>
+      <p>{brief.history}</p>
+      {latest && <p><strong>{latest.time.slice(11,16)}</strong> · {bedsideSummary(latest)}</p>}
+      <p>{brief.question}</p>
+      <NavLink target={brief.link} navigate={navigate} className="text-link" icon={null}>{brief.action} ›</NavLink>
+    </div>}
     <div><small>Safety &amp; communication</small>
       <Status tone={allergy.tone}>{allergy.text}</Status>
       {p.duplicateCandidate && <Status tone="warn">Possible duplicate</Status>}
       <p>{p.language}{p.interpreterNeeded && " · Interpreter needed"} {p.pronouns && " · " + p.pronouns}</p></div>
-    <div><small>Problem list</small>
+    {!brief && <div><small>Problem list</small>
       {p.problems.filter(i => i.status !== "Resolved").map(i => <p key={i.code}><code>{i.code}</code> {i.display}</p>)}
-      {!p.problems.some(i => i.status !== "Resolved") && "No active problems recorded"}</div>
+      {!p.problems.some(i => i.status !== "Resolved") && "No active problems recorded"}</div>}
     <div><small>Primary care</small>{p.pcp || "No PCP recorded"}</div>
   </aside>;
 }

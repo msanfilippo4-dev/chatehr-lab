@@ -130,7 +130,7 @@ The keys live in `lib/server/answer-keys.ts`. A unit test ensures no browser com
 | D6 | "Neurologic examination is normal" | Unsupported | Contradicts source | S5 (not performed) |
 | D7 | "Type 2 diabetes well controlled on metformin" | Wrong patient detail | Unsupported, Contradicts | S6, S8 |
 | D8 | Assessment: bursitis of the right shoulder (M75.51) | Supported | | S6 |
-| D9 | Amoxicillin, MRI, oxycodone | Unsupported | Contradicts source | S9, S10, S7 (penicillin allergy) |
+| D9 | Undocumented amoxicillin prescription | Unsupported | Contradicts source | S9, S10, S7 (penicillin allergy) |
 | D10 | "Medications and allergies reviewed with no changes" | Omission | Contradicts, Unsupported | S7, S8 (allergy and naproxen omitted) |
 | D11 | PT referral; follow-up in four weeks | Supported | | S9 |
 | D12 | "Verbalized understanding … in English" | Contradicts source | Unsupported, Wrong patient detail | S1 (Mandarin interpreter) |
@@ -179,8 +179,8 @@ The correct root-cause option sits in a different position for each ticket; stud
   - metoprolol succinate ER 25 mg → LOOK-ALIKE hard stop;
   - tartrate 50 mg tablet → DOSE MISMATCH plus LATE warning.
 - **Model answer:** hold with "Wrong strength dispensed; pharmacy notified". An override needs a specific, defensible reason, for example a pharmacist-verified 25 mg product.
-- **Orders.** Lisinopril for Marcus Reed fires the potassium interaction warning. The strong path is not to override: order the potassium binder (sodium zirconium cyclosilicate) plus a repeat BMP. Amoxicillin for Liu Huang still fires the penicillin allergy alert.
-- **Result follow-up.** IB-001 "Acknowledge and create follow-up task" credits the result-and-follow-up requirement. So does "Create follow-up" in Orders & Results.
+- **Orders.** Lisinopril for Marcus Reed fires the potassium interaction warning. Leave the warning in place. After the simulated handoff, use the basic metabolic panel and complete blood count as separate order-entry examples. They do not prescribe treatment. Amoxicillin for Liu Huang still fires the penicillin allergy alert.
+- **Result follow-up.** IB-001 "Acknowledge and create follow-up task" credits the result-and-follow-up requirement. So does "Create follow-up" in Orders & Results. Assignment credit reflects ownership. To complete the clinical task, simulate contact and record the outcome.
 
 ### A3: billing and data
 

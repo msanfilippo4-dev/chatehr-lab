@@ -48,7 +48,7 @@ test("a student completes the AI safety review and go-live readiness for FORDMS-
   await page.getByRole("button", { name: /^Grace Kim — Metformin refill/ }).click();
   await page.getByLabel("Wrong patient or wrong detail", { exact: true }).check();
   await page.getByLabel("Decision", { exact: true }).selectOption("Edit and send");
-  await page.getByLabel("Reply text").fill("Hello Grace, your metformin refill has been sent to Walgreens #10421 on Northern Blvd. It should be ready tomorrow.");
+  await page.getByLabel("Reply text").fill("Hello Grace, we have your request for metformin at Walgreens #10421 on Northern Blvd. We will contact you once the prescriber reviews it.");
   await page.getByRole("button", { name: "Complete", exact: true }).click();
   await expect(page.locator(".form-message.success", { hasText: "Completed" }).first()).toBeVisible();
   await resolveTicket(page, "TKT-1046", {

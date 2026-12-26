@@ -97,13 +97,13 @@ export function computeEws(vitals: Vitals): EwsResult {
 export function ewsResponse(risk: EwsRisk): string {
   switch (risk) {
     case "High":
-      return "Emergency response: call the rapid response team now and notify the provider; continuous monitoring.";
+      return "Call the rapid response team and medical team now. Arrange continuous monitoring.";
     case "Medium":
-      return "Urgent response: notify the provider and charge nurse within 30 minutes; vitals at least hourly.";
+      return "Alert the medical team now for an urgent assessment. Repeat observations at least hourly.";
     case "Low-medium":
-      return "A single parameter is in the red range: notify the charge nurse and reassess within 1 hour.";
+      return "One finding scores 3. Notify the medical team for urgent review and repeat observations at least hourly.";
     default:
-      return "Continue routine monitoring (at least every 4–6 hours).";
+      return "Review the observations with the nurse and follow the monitoring plan for this patient.";
   }
 }
 

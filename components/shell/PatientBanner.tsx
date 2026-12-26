@@ -10,7 +10,7 @@ function Chip({ tone, children }: { tone: ChipTone; children: React.ReactNode })
 }
 
 /** Patient banner: identity line, allergy / code-status / flag chips, and location or PCP. */
-export function PatientBanner({ patient, critical }: { patient: Patient; critical: boolean }) {
+export function PatientBanner({ patient, critical }: { patient: Patient; critical?: "Open" | "Done" }) {
   const allergy = allergySummary(patient);
   const flags = (patient.flags ?? []).filter((flag) => !/possible duplicate|critical result unacknowledged/i.test(flag));
   const identity = [
@@ -31,7 +31,7 @@ export function PatientBanner({ patient, critical }: { patient: Patient; critica
       </div>
       <div className="banner-chips">
         <Chip tone={allergy.tone === "danger" ? "danger" : allergy.tone === "good" ? "good" : "neutral"}>{allergy.text}</Chip>
-        {critical && <Chip tone="danger">Critical result unacknowledged</Chip>}
+        {critical && <Chip tone="danger">{critical === "Open" ? "Critical result unacknowledged" : "Critical result · follow-up open"}</Chip>}
         {patient.codeStatus && <Chip tone="info">{patient.codeStatus}</Chip>}
         {patient.duplicateCandidate && <Chip tone="warn">Possible duplicate</Chip>}
         {flags.map((flag) => <Chip key={flag} tone="warn">{flag}</Chip>)}

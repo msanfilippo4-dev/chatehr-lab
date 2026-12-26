@@ -2,7 +2,7 @@
  * Barcode medication administration (BCMA) logic for the eMAR simulation.
  * Pure functions so the five-rights rules can be unit tested.
  */
-import type { DrawerItem, MarAdministration, MarOrder, Patient, WristbandOption } from "../types";
+import type { FlowsheetEntry, DrawerItem, MarAdministration, MarOrder, Patient, WristbandOption } from "../types";
 
 /** Simulated wall-clock time on SIMULATION_DATE (the eMAR "now"). */
 export const SIM_CLOCK = "10:15";
@@ -156,12 +156,32 @@ export function fiveRightsCheck(input: {
   return { checks, blocking, needsOverride: !blocking && checks.some((check) => check.severity === "warning"), late, warnings };
 }
 
+/** These are hold limits on the two simulated ward orders, not general prescribing rules. */
+export function medicationHold(order: MarOrder, latest?: FlowsheetEntry) {
+  if (order.drugKey === "insulin lispro" && /correction/i.test(order.doseLabel)) {
+    return "The correction scale and premeal glucose are missing. Verify both with the prescriber before recording a dose.";
+  }
+  // v4 saves had only the literal parameters for the two seeded orders.
+  const limits = order.holdBelow ?? (order.parameters === "Hold for HR < 55 or SBP < 100" ? {hr:55,sbp:100}
+    : order.parameters === "Hold for HR < 55 or SBP < 90" ? {hr:55,sbp:90} : undefined);
+  if (!limits) return;
+  if (!latest || latest.patientId !== order.patientId || !latest.time.startsWith(SIM_DAY) || latest.hr == null || latest.sbp == null) {
+    return "Check and file today’s heart rate and blood pressure before deciding on this dose.";
+  }
+  const below = [
+    latest.hr < limits.hr && `heart rate ${latest.hr} is below ${limits.hr}`,
+    latest.sbp < limits.sbp && `systolic pressure ${latest.sbp} is below ${limits.sbp}`,
+  ].filter(Boolean);
+  if (below.length) return `Hold per order. At ${latest.time.slice(11,16)}, ${below.join(" and ")}. Notify the prescriber and reassess.`;
+}
+
 export const HOLD_REASONS = [
   "Wrong strength dispensed; pharmacy notified",
   "Parameter not met (HR or BP below hold parameter)",
   "Patient refused after education",
   "Patient off unit / NPO for procedure",
   "Held per provider order",
+  "Awaiting current assessment or order clarification",
 ] as const;
 
 export const OVERRIDE_REASONS = [

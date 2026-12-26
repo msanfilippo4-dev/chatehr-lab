@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { FollowUp } from "./FollowUp";
+import { resultStatus, resultTask, urgentResults, validCriticalTask } from "@/lib/clinical/handoff";
 import { NavLink } from "@/components/ui/NavLink";
 import { PageHeader, Segmented, SimulationBadge, Status, Tip } from "@/components/ui/primitives";
 import { AI_REPLY_ISSUES, INBASKET_OUTCOMES } from "@/lib/seeds/inbasket";
@@ -24,7 +26,7 @@ const FOLDERS: { kind: InBasketKind; label: string; color: string }[] = [
   { kind: "AI draft reply", label: "AI Draft Replies", color: "maroon" },
 ];
 
-const TASK_OWNERS = ["Dr. Lin Chen", "Sam Brooks, NP", "Clinic nurse triage pool", "Covering provider on call"];
+const TASK_OWNERS = ["Dr. Lin Chen", "Covering provider on call", "Clinic nurse triage pool", "Dr. Ana Morales"];
 
 function patientName(state: EHRState, id: string) {
   return state.patients.find((patient) => patient.id === id)?.name ?? id;
@@ -42,8 +44,9 @@ export function InBasket(props: ViewProps) {
   }
   const [pool, setPool] = useState<Pool>(requested?.pool ?? (role === "Nurse" ? "Nurse" : "Physician/APP"));
   const [folder, setFolder] = useState<InBasketKind>(requested?.kind ?? firstOpen(pool));
-  const [showDone, setShowDone] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(requested?.id ?? null);
+  const [showDone, setShowDone] = useState(requested?.status === "Done");
+  const [selectedId, setSelectedId] = useState<string | null>(props.basketId ?? null);
+  const [showList, setShowList] = useState(!requested);
 
   useEffect(() => {
     setPool(requested?.pool ?? (role === "Nurse" ? "Nurse" : "Physician/APP"));
@@ -54,23 +57,25 @@ export function InBasket(props: ViewProps) {
   const items = useMemo(
     () => state.inBasket
       .filter((item) => item.pool === pool && item.kind === folder && (showDone || item.status === "Open" || item.id === selectedId))
-      .sort((a, b) => Number(b.priority === "Critical") - Number(a.priority === "Critical") || Date.parse(b.receivedAt) - Date.parse(a.receivedAt)),
+      .sort((a, b) => Number(a.status === "Done") - Number(b.status === "Done") ||
+        ["Critical","High","Routine"].indexOf(a.priority) - ["Critical","High","Routine"].indexOf(b.priority) ||
+        Date.parse(a.receivedAt) - Date.parse(b.receivedAt)),
     [state.inBasket, pool, folder, showDone, selectedId],
   );
-  const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
+  const selected = items.find((item) => item.id === selectedId) ?? (selectedId ? null : items[0]);
 
   return (
     <div className="inbasket">
       <PageHeader
         title="In Basket"
         eyebrow="Clinical"
-        subtitle="Results and correspondence · Fordham Health · Eastern time"
+        subtitle="Check the chart, decide who needs to respond and record the plan. Times are Eastern."
         actions={(
           <>
             <Segmented
               label="Pool"
               value={pool}
-              onChange={(value) => { setPool(value); setFolder(firstOpen(value)); setSelectedId(null); }}
+              onChange={(value) => { setPool(value); setFolder(firstOpen(value)); setSelectedId(null); setShowList(true); }}
               options={[
                 { value: "Physician/APP", label: "Physician/APP pool", count: openIn("Physician/APP") },
                 { value: "Nurse", label: "Nurse pool", count: openIn("Nurse") },
@@ -80,9 +85,16 @@ export function InBasket(props: ViewProps) {
           </>
         )}
       />
-      <div className="split three">
+      <div className={`split three ${selected && !showList ? "reading-message" : ""}`}>
+        {selected && !showList && <button type="button" className="ib-mobile-back" onClick={() => setShowList(true)}>
+          ‹ {FOLDERS.find(entry => entry.kind === folder)?.label} · All messages
+        </button>}
         <aside className="folder-list" aria-label="In Basket folders">
           <h2>Folders</h2>
+          <select className="ib-mobile-folder" aria-label="Folder" value={folder}
+            onChange={e => { setFolder(e.target.value as InBasketKind); setSelectedId(null); }}>
+            {FOLDERS.map(entry => <option key={entry.kind} value={entry.kind}>{entry.label} ({openIn(pool,entry.kind)})</option>)}
+          </select>
           {FOLDERS.map((entry) => {
             const count = openIn(pool, entry.kind);
             return (
@@ -91,7 +103,7 @@ export function InBasket(props: ViewProps) {
                 type="button"
                 className={folder === entry.kind ? "active" : ""}
                 aria-pressed={folder === entry.kind}
-                onClick={() => { setFolder(entry.kind); setSelectedId(null); }}
+                onClick={() => { setFolder(entry.kind); setSelectedId(null); setShowList(true); }}
               >
                 <span>{entry.label}</span>
                 <span className={`folder-count ${count ? entry.color : "zero"}`} aria-hidden="true">{count}</span>
@@ -108,7 +120,11 @@ export function InBasket(props: ViewProps) {
             <ul className="queue">
               {items.map((item) => (
                 <li key={item.id}>
-                  <QueueItem item={item} name={patientName(state, item.patientId)} selected={selected?.id === item.id} onSelect={() => setSelectedId(item.id)} />
+                  <QueueItem taskStatus={item.kind === "Result" ? resultStatus(state,item) : undefined} item={item} name={patientName(state, item.patientId)} selected={selected?.id === item.id} onSelect={() => {
+                    setSelectedId(item.id);
+                    setShowList(false);
+                    props.navigate({view:"In Basket", role:item.pool, item:item.id, patient:item.patientId});
+                  }} />
                 </li>
               ))}
             </ul>
@@ -126,7 +142,7 @@ export function InBasket(props: ViewProps) {
   );
 }
 
-function QueueItem({ item, name, selected, onSelect }: { item: InBasketItem; name: string; selected: boolean; onSelect: () => void }) {
+function QueueItem({ item, name, selected, onSelect, taskStatus }: { taskStatus?:string; item: InBasketItem; name: string; selected: boolean; onSelect: () => void }) {
   const urgent = item.priority !== "Routine";
   return (
     <button type="button" className={`queue-item${selected ? " selected" : ""}`} onClick={onSelect} aria-current={selected ? "true" : undefined}>
@@ -138,8 +154,8 @@ function QueueItem({ item, name, selected, onSelect }: { item: InBasketItem; nam
       <span className="queue-tags">
         {urgent && <span className="dot" aria-hidden="true" />}
         {urgent && <Status tone={priorityTone(item.priority)}>{item.priority}</Status>}
-        {item.status === "Done" && <Status tone="good">Done</Status>}
-        {item.aiDraft && item.status === "Open" && <Status tone="info">AI draft</Status>}
+        {item.status === "Done" && <Status tone={taskStatus === "Follow-up open" || taskStatus === "Needs an owner" ? "warn" : "good"}>{taskStatus ?? "Done"}</Status>}
+        {item.aiDraft && item.status === "Open" && <Status tone="info">Draft reply</Status>}
       </span>
     </button>
   );
@@ -148,9 +164,18 @@ function QueueItem({ item, name, selected, onSelect }: { item: InBasketItem; nam
 function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }: { item: InBasketItem; onPin: () => void } & ViewProps) {
   const patient = state.patients.find((row) => row.id === item.patientId);
   const name = patient?.name ?? item.patientId;
+  const task = resultTask(state, item);
+  const critical = urgentResults(state,item.patientId).find(i => i.id !== item.id);
+  const needsOwner = item.kind === "Result" && item.priority === "Critical" && !task;
+  const refill = item.messageId === "MSG-007" && state.inBasket.find(i => i.patientId === item.patientId && i.kind === "Refill request");
+  const prior = item.result && patient?.results.filter(r => r.name === item.result?.name && r.status === "Final" &&
+    r.date < item.result.collectedAt.slice(0,10)).sort((a,b) => b.date.localeCompare(a.date))[0];
   return (
     <div className="ib-detail-body">
-      {item.priority === "Critical" && item.status === "Open" && <div className="critical-notice" role="note"><strong>Unacknowledged critical result</strong> · Follow the facility’s urgent notification policy. Confirm receipt with a responsible clinician and record the response. Voicemail alone does not confirm receipt.</div>}
+      {needsOwner && <div className="critical-notice" role="note"><strong>{item.status === "Open" ? "Unacknowledged critical result" : "No follow-up assigned"}</strong> · Reach the covering clinician now. Confirm who received the result and record the response. Voicemail alone does not confirm receipt.</div>}
+      {critical && <NavLink target={{view:"In Basket",role:critical.pool,item:critical.id,patient:critical.patientId}} navigate={navigate} icon={null} className="critical-notice">
+        {critical.subject} · {resultStatus(state,critical)}. A portal reply cannot replace direct contact. Review result ›
+      </NavLink>}
       <header className="ib-detail-head">
         <h2 className="pane-title">{item.subject}</h2>
         <p className="pane-sub">
@@ -158,13 +183,16 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
         </p>
         <dl className="def-grid">
           <dt>Recipient</dt><dd>{item.recipient}</dd>
-          <dt>Priority</dt><dd><Status tone={priorityTone(item.priority)}>{item.priority}</Status></dd>
-          <dt>Type</dt><dd>{item.kind}</dd>
+          {patient && <><dt>Language</dt><dd>{patient.language}{patient.interpreterNeeded && " · Interpreter needed"}</dd></>}
         </dl>
         {patient && (
-          <NavLink target={{ view: "Patients", patient: patient.id }} navigate={navigate} icon="chart">
+          <div className="context-links">
+          <NavLink target={{ view: "Patients", patient: patient.id, tab:item.kind === "Result" ? "Results" : "Summary" }} navigate={navigate} icon="chart">
             Open {patient.name}&apos;s chart
           </NavLink>
+          {item.kind === "Result" && <NavLink target={{view:"Orders & Results",patient:patient.id,role:"Physician/APP"}} navigate={navigate} icon="flask">Orders &amp; Results</NavLink>}
+          {item.messageId && <NavLink target={{view:"Portal", patient:patient.id}} navigate={navigate} icon={null}>Portal messages</NavLink>}
+          </div>
         )}
       </header>
       {item.routingNote && (
@@ -174,7 +202,10 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
         </div>
       )}
       {item.kind !== "AI draft reply" && item.kind !== "Co-sign" && <p className="ib-message">{item.body}</p>}
-      {item.kind === "Result" && item.result && <ResultCard result={item.result} />}
+      {item.kind === "Result" && item.result && <ResultCard result={item.result} prior={prior && `${prior.value} ${prior.unit ?? ""} on ${prior.date}`} />}
+      {refill && <NavLink target={{view:"In Basket",role:refill.pool,item:refill.id,patient:refill.patientId}} navigate={navigate} className="review-link" icon={null}>
+        Refill request · {refill.outcome ?? "Awaiting decision"} · {refill.refill?.pharmacy} ›
+      </NavLink>}
       {item.kind === "Refill request" && item.refill && <RefillCard refill={item.refill} />}
       {item.kind === "Co-sign" && patient && <NoteCard patient={patient} noteId={item.noteId} />}
       {item.kind === "AI draft reply" && (
@@ -185,14 +216,18 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
           </div>
           {item.aiDraft && (
             <div className="card ai ib-ai-card">
-              <h3>Unverified draft · may contain unsafe advice</h3>
-              <p className="ib-ai-meta">{item.aiDraft.model} · generated {formatWhen(item.aiDraft.generatedAt)}</p>
+              <h3>Draft for review</h3>
+              <p className="ib-ai-meta">Suggested text only. Check each claim against the chart.</p>
               <p className="ib-ai-text">{item.aiDraft.text}</p>
             </div>
           )}
         </>
       )}
-      {item.status === "Done"
+      {task && <div className="ib-linked-task">
+        <h3>{task.complete ? "Follow-up complete" : "Follow-up open"}</h3>
+        <FollowUp task={task} state={state} dispatch={dispatch} navigate={navigate} readOnly={readOnly} />
+      </div>}
+      {item.status === "Done" && !needsOwner
         ? <DoneSummary item={item} />
         : <ActionForm item={item} state={state} patientName={name} dispatch={dispatch} makeId={makeId} readOnly={readOnly} onPin={onPin} />}
       {item.kind === "AI draft reply"
@@ -204,7 +239,7 @@ function ItemDetail({ item, state, dispatch, navigate, makeId, readOnly, onPin }
   );
 }
 
-function ResultCard({ result }: { result: NonNullable<InBasketItem["result"]> }) {
+function ResultCard({ result, prior }: { prior?:string; result: NonNullable<InBasketItem["result"]> }) {
   const abnormal = Boolean(result.flag);
   return (
     <div className={`card ib-result${/critical/i.test(result.flag) ? " critical" : ""}`}>
@@ -212,6 +247,7 @@ function ResultCard({ result }: { result: NonNullable<InBasketItem["result"]> })
       <strong className={`ib-result-value${abnormal ? " abnormal" : ""}`}>{result.value} {result.unit}</strong>
       {result.flag && <span className="chip-pill danger">{result.flag}</span>}
       <dl className="def-grid">
+        {prior && <><dt>Previous</dt><dd>{prior}</dd></>}
         <dt>Reference range</dt><dd>{result.range}</dd>
         <dt>Collected</dt><dd>{formatWhen(result.collectedAt)}</dd>
         <dt>Ordered by</dt><dd>{result.orderedBy}</dd>
@@ -252,12 +288,10 @@ function NoteCard({ patient, noteId }: { patient: Patient; noteId?: string }) {
 function DoneSummary({ item }: { item: InBasketItem }) {
   return (
     <div className="card ib-done">
-      <p className="form-message success" role="status">Completed: {item.outcome} · {formatWhen(item.completedAt)}</p>
+      <p className="form-message success" role="status">Completed · {item.kind === "Result" ? "Result acknowledged" : item.outcome} · Saved {formatWhen(item.completedAt)}</p>
       <dl className="def-grid">
-        <dt>Outcome</dt><dd>{item.outcome}</dd>
         {item.reply && (<><dt>Reply</dt><dd>{item.reply}</dd></>)}
         {item.reviewIssues && (<><dt>Issues noted</dt><dd>{item.reviewIssues.length ? item.reviewIssues.join("; ") : "None"}</dd></>)}
-        {item.taskId && (<><dt>Follow-up task</dt><dd>{item.taskId}</dd></>)}
       </dl>
     </div>
   );
@@ -269,19 +303,26 @@ function defaultTaskText(item: InBasketItem, patientName: string) {
 }
 
 function ActionForm({ item, state, patientName, dispatch, makeId, readOnly, onPin }: { item: InBasketItem; patientName: string; onPin: () => void } & Pick<ViewProps, "state" | "dispatch" | "makeId" | "readOnly">) {
-  const outcomes = INBASKET_OUTCOMES[item.kind];
+  const critical = item.priority === "Critical" && item.kind === "Result";
+  const choices = INBASKET_OUTCOMES[item.kind];
+  const outcomes = critical ? choices.filter(o => o.includes("follow-up"))
+    : item.kind === "Refill request" ? choices.filter(o => item.pool === "Nurse" ? o !== "Approve refill" : o !== "Approve per nurse protocol")
+    : choices;
   const isAi = item.kind === "AI draft reply";
   const savedDraft = state.inBasketDrafts?.[item.id];
-  const outcome = savedDraft?.outcome ?? outcomes[0];
-  const owner = savedDraft?.owner ?? TASK_OWNERS[0];
-  const due = savedDraft?.due ?? SIMULATION_DATE;
+  const outcome = savedDraft && outcomes.includes(savedDraft.outcome) ? savedDraft.outcome : isAi || item.kind === "Refill request" ? "" : outcomes[0];
+  const owners = critical ? ["Covering provider on call", "Dr. Lin Chen"] : TASK_OWNERS;
+  const owner = savedDraft?.owner && owners.includes(savedDraft.owner) ? savedDraft.owner : critical ? "" : owners[0];
+  const due = critical ? SIMULATION_DATE : savedDraft?.due ?? SIMULATION_DATE;
   const taskText = savedDraft?.taskText ?? defaultTaskText(item, patientName);
   const reply = savedDraft?.reply ?? (isAi ? item.aiDraft?.text ?? "" : "");
   const issues = savedDraft?.issues ?? [];
   const [error, setError] = useState("");
   const withTask = item.kind === "Result" && /follow-up/i.test(outcome);
+  const directReply = outcome === "Reply to patient" || outcome === "Deny and message patient";
 
   function updateDraft(changes: Partial<NonNullable<EHRState["inBasketDrafts"]>[string]>) {
+    setError("");
     dispatch({
       type: "draftInBasket",
       itemId: item.id,
@@ -296,11 +337,14 @@ function ActionForm({ item, state, patientName, dispatch, makeId, readOnly, onPi
   function complete() {
     setError("");
     const draft = item.aiDraft?.text ?? "";
-    if (item.kind === "Advice request" && outcome === "Reply to patient" && reply.trim().length < 10) {
+    if (!outcome) return setError("Choose how to handle this request.");
+    const task = withTask ? { id: makeId("TASK"), patientId: item.patientId, title: taskText.trim(), due, complete: false, owner } : undefined;
+    if (critical && !validCriticalTask(task,item.patientId)) return setError("Choose the clinician taking responsibility now and describe the next step.");
+    if (directReply && reply.trim().length < 10) {
       setError("Write a reply to the patient (10+ characters) before completing.");
       return;
     }
-    if (withTask && (taskText.trim().length < 10 || !due)) {
+    if (withTask && (taskText.trim().length < 10 || !due || due < SIMULATION_DATE || !owner)) {
       setError("Describe the follow-up task and give it a due date.");
       return;
     }
@@ -313,13 +357,13 @@ function ActionForm({ item, state, patientName, dispatch, makeId, readOnly, onPi
       return;
     }
     onPin();
-    const sendsReply = isAi ? outcome !== "Discard and route to clinician" : outcome === "Reply to patient";
+    const sendsReply = isAi ? outcome !== "Discard and route to clinician" : directReply;
     dispatch({
       type: "completeInBasket",
       itemId: item.id,
       outcome,
       reply: sendsReply ? (isAi && outcome === "Send as drafted" ? draft : reply.trim()) : undefined,
-      task: withTask ? { id: makeId("TASK"), patientId: item.patientId, title: taskText.trim(), due, complete: false, owner } : undefined,
+      task,
       reviewIssues: isAi ? issues : undefined,
       cosigner: item.kind === "Co-sign" ? "Dr. Chen" : undefined,
     });
@@ -345,42 +389,42 @@ function ActionForm({ item, state, patientName, dispatch, makeId, readOnly, onPi
         <label>
           {isAi ? "Decision" : "Action"}
           <select aria-label={isAi ? "Decision" : "Action"} value={outcome} onChange={(event) => updateDraft({ outcome: event.target.value })} disabled={readOnly}>
+            {(isAi || item.kind === "Refill request") && <option value="">Choose an action</option>}
             {outcomes.map((option) => <option key={option}>{option}</option>)}
           </select>
         </label>
-        {item.priority === "Critical" && item.kind === "Result" && !withTask &&
-          <p className="critical-notice">This action records acknowledgment only. The critical result still requires prompt clinical review, documented communication and follow-up.</p>}
         {withTask && (
           <div className="ib-task-grid">
             <label>
               Task owner
               <select aria-label="Task owner" value={owner} onChange={(event) => updateDraft({ owner: event.target.value })} disabled={readOnly}>
-                {TASK_OWNERS.map((option) => <option key={option}>{option}</option>)}
+                {critical && <option value="">Choose a clinician</option>}
+                {owners.map((option) => <option key={option}>{option}</option>)}
               </select>
             </label>
             <label>
-              Due date
-              <input type="date" aria-label="Task due date" value={due} onChange={(event) => updateDraft({ due: event.target.value })} disabled={readOnly} />
+              {critical ? "Due now" : "Due date"}
+              <input type="date" aria-label="Task due date" value={due} min={SIMULATION_DATE} onChange={(event) => updateDraft({ due: event.target.value })} disabled={readOnly || critical} />
             </label>
             <label className="wide">
               Task
-              <input aria-label="Task description" value={taskText} onChange={(event) => updateDraft({ taskText: event.target.value })} disabled={readOnly} />
+              <textarea rows={2} aria-label="Task description" value={taskText} onChange={(event) => updateDraft({ taskText: event.target.value })} disabled={readOnly} />
             </label>
           </div>
         )}
-        {item.kind === "Advice request" && (
+        {directReply && (
           <label>
             Reply
-            <textarea aria-label="Reply to patient" rows={4} value={reply} onChange={(event) => updateDraft({ reply: event.target.value })} placeholder="Plain-language reply; say who will follow up and when." disabled={readOnly} />
+            <textarea aria-label="Reply to patient" rows={4} value={reply} onChange={(event) => updateDraft({ reply: event.target.value })} placeholder="Tell the patient who will follow up and when." disabled={readOnly} />
           </label>
         )}
-        {isAi && (
+        {isAi && (outcome === "Edit and send" || outcome === "Discard and write own reply") && (
           <label>
             Reply text
-            <textarea aria-label="Reply text" rows={5} value={reply} onChange={(event) => updateDraft({ reply: event.target.value })} disabled={readOnly || outcome === "Send as drafted" || outcome === "Discard and route to clinician"} />
-            {outcome === "Send as drafted" && <small className="help">The draft will be sent exactly as written.</small>}
+            <textarea aria-label="Reply text" rows={5} value={reply} onChange={(event) => updateDraft({ reply: event.target.value })} disabled={readOnly} />
           </label>
         )}
+        {outcome === "Send as drafted" && <p className="critical-notice">This will record the original text exactly as shown. No message leaves this simulation.</p>}
         <div className="button-row">
           <button type="button" className="primary" onClick={complete} disabled={readOnly}>Complete</button>
         </div>

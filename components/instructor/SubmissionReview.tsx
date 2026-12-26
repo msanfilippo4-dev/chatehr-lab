@@ -11,7 +11,8 @@ import { AutoChecks, type AutoChecksPayload } from "./AutoChecks";
 interface EvidenceItem { eventId: string; action: string; label: string; timestamp: string; detail: string; context: string | null; provenance: "earned" | "imported"; patient: { id: string; name: string; mrn: string } | null }
 interface ActivityLogItem { id: string; action: string; patientId?: string | null; context?: string | null; detail: string; timestamp: string; provenance: "earned" | "imported" }
 interface ClinicalArtifacts {
-  notes: { id: string; patientId: string; patientName: string; kind: string; recordedAt: string; subjective: string; objective: string; assessment: string; plan: string; amendmentReason: string | null; copiedForwardFrom: string | null; cosignedBy: string | null }[];
+  followUps?: { id: string; patient: string; title: string; owner?: string; handoff?: string; outcome?: string; complete: boolean }[];
+  notes: { id: string; patientId: string; patientName: string; kind: string; recordedAt: string; subjective: string; objective: string; assessment: string; plan: string; amendmentReason: string | null; amendedNoteId?: string | null; copiedForwardFrom: string | null; cosignedBy: string | null }[];
   tickets: { id: string; subject: string; status: string; triage: { category: string; priority: string; owner: string } | null; evidenceIds: string[]; investigationNote: string | null; resolution: { rootCause: string; detail: string; fix: string; notify: string[]; communication: string; at: string } | null }[];
 }
 interface Detail {
@@ -40,8 +41,9 @@ export function SubmissionReview({ email, assignment, onChanged }: { email: stri
   const [busy, setBusy] = useState(false);
   const [showVersion, setShowVersion] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
-    const payload = await apiFetch<Detail>(`/api/instructor/submissions?email=${encodeURIComponent(email)}&assignmentId=${assignment.id}`);
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const payload = await apiFetch<Detail>(`/api/instructor/submissions?email=${encodeURIComponent(email)}&assignmentId=${assignment.id}`, { signal });
+    if (signal?.aborted) return;
     setDetail(payload);
     const current = payload.submission?.header.version;
     const existing: Record<number, { points: string; comment: string }> = {};
@@ -51,7 +53,13 @@ export function SubmissionReview({ email, assignment, onChanged }: { email: stri
     setMessage({ text: "", tone: "success" });
   }, [email, assignment.id]);
 
-  useEffect(() => { load().catch((caught) => setMessage({ text: caught instanceof Error ? caught.message : "Could not load the submission.", tone: "error" })); }, [load]);
+  useEffect(() => {
+    const request = new AbortController();
+    load(request.signal).catch(error => {
+      if (!request.signal.aborted) setMessage({ text: error instanceof Error ? error.message : "Could not load the submission.", tone: "error" });
+    });
+    return () => request.abort();
+  }, [load]);
 
   const rubric = detail?.assignment.rubric ?? assignment.rubric;
   const maxPossible = rubric.reduce((sum, item) => sum + item.points, 0) || 100;
@@ -113,6 +121,7 @@ export function SubmissionReview({ email, assignment, onChanged }: { email: stri
   const savedDraft = detail.savedDraft?.trim() ? detail.savedDraft : null;
   const draftDiffers = Boolean(savedDraft && (!header || savedDraft.trim() !== header.reflection.trim()));
   const notes = detail.clinicalArtifacts?.notes ?? [];
+  const followUps = detail.clinicalArtifacts?.followUps ?? [];
   const tickets = detail.clinicalArtifacts?.tickets ?? [];
   const activityLog = detail.activityLog ?? [];
 
@@ -124,8 +133,21 @@ export function SubmissionReview({ email, assignment, onChanged }: { email: stri
 
     <AutoChecks checks={detail.autoChecks} source={detail.autoChecksSource} />
 
-    {(notes.length > 0 || tickets.length > 0 || activityLog.length > 0) && (
-      <Panel title="Workspace artifacts and EHR activity log" subtitle="Full clinical notes, ticket prose, overrides, and audit history for grading context">
+    {(notes.length > 0 || followUps.length > 0 || tickets.length > 0 || activityLog.length > 0) && (
+      <Panel title="Clinical work and activity log" subtitle={detail.autoChecksSource === "pre_submit" ? "Clinical work as saved at submission" : "Clinical work from the current workspace"}>
+        {followUps.length > 0 && (
+          <details className="roster-details">
+            <summary>Urgent follow-up ({followUps.length})</summary>
+            <div className="evidence-bundle">
+              {followUps.map(task => <article key={task.id}>
+                <header><strong>{task.patient} · {task.owner ?? "Unassigned"}</strong><span>{task.complete ? "Complete" : "Open"}</span></header>
+                <p>{task.title}</p>
+                {task.handoff && <p><b>Simulated call</b> · {task.handoff}</p>}
+                <p><b>Outcome</b> · {task.outcome ?? "No outcome recorded"}</p>
+              </article>)}
+            </div>
+          </details>
+        )}
         {notes.length > 0 && (
           <details className="roster-details">
             <summary>Student clinical notes and amendments ({notes.length})</summary>
@@ -136,11 +158,12 @@ export function SubmissionReview({ email, assignment, onChanged }: { email: stri
                     <strong>{note.kind} · {note.patientName} ({note.id})</strong>
                     <span>{formatWhen(note.recordedAt)}{note.cosignedBy ? ` · co-signed by ${note.cosignedBy}` : ""}</span>
                   </header>
-                  <p><b>S:</b> {note.subjective}</p>
-                  <p><b>O:</b> {note.objective}</p>
-                  <p><b>A:</b> {note.assessment}</p>
-                  <p><b>P:</b> {note.plan}</p>
-                  {note.amendmentReason && <p><b>Amendment reason:</b> {note.amendmentReason}</p>}
+                  {note.amendedNoteId && <p>Corrects signed note {note.amendedNoteId}</p>}
+                  {note.subjective && <p><b>S</b> · {note.subjective}</p>}
+                  {note.objective && <p><b>O</b> · {note.objective}</p>}
+                  {note.assessment && <p><b>A</b> · {note.assessment}</p>}
+                  {note.plan && <p><b>P</b> · {note.plan}</p>}
+                  {note.amendmentReason && <p><b>Correction</b> · {note.amendmentReason}</p>}
                   {note.copiedForwardFrom && <small>Copied forward from {note.copiedForwardFrom}</small>}
                 </article>
               ))}
@@ -149,7 +172,7 @@ export function SubmissionReview({ email, assignment, onChanged }: { email: stri
         )}
         {tickets.length > 0 && (
           <details className="roster-details">
-            <summary>Assignment ticket investigation &amp; resolution prose ({tickets.length})</summary>
+            <summary>Ticket investigations and resolutions ({tickets.length})</summary>
             <div className="evidence-bundle">
               {tickets.map((ticket) => (
                 <article key={ticket.id}>

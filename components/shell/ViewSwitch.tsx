@@ -48,7 +48,7 @@ export function ViewSwitch({ view, viewProps, courseData, readOnly, exportLearne
     case "Registration": return <Registration {...viewProps} />;
     case "Patients": return <Patients {...viewProps} />;
     case "MPI": return <MPIWorkbench {...viewProps} />;
-    case "Encounter": return <Encounter {...viewProps} />;
+    case "Encounter": return <Encounter key={viewProps.patient.id} {...viewProps} />;
     case "Orders & Results": return <OrdersResults {...viewProps} />;
     case "Portal": return <Portal {...viewProps} />;
     case "HIE": return <HIEReconciliation {...viewProps} />;

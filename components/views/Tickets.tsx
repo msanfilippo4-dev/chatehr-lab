@@ -34,10 +34,10 @@ function priorityTone(priority: TicketPriority): Tone {
   return "neutral";
 }
 
-export function Tickets({ state, dispatch, navigate, readOnly }: ViewProps) {
+export function Tickets({ state, dispatch, navigate, readOnly, basketId }: ViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [assignmentFilter, setAssignmentFilter] = useState<AssignmentFilter>("All");
-  const [selectedId, setSelectedId] = useState(state.tickets[0]?.id ?? "");
+  const selectedId = basketId ?? state.tickets[0]?.id;
 
   const tickets = state.tickets;
   const filtered = useMemo(() => tickets.filter((ticket) => {
@@ -46,7 +46,7 @@ export function Tickets({ state, dispatch, navigate, readOnly }: ViewProps) {
     return statusOk && assignmentOk;
   }), [tickets, statusFilter, assignmentFilter]);
 
-  const selected = tickets.find((ticket) => ticket.id === selectedId) ?? filtered[0] ?? tickets[0];
+  const selected = filtered.find(ticket => ticket.id === selectedId) ?? filtered[0];
   const open = tickets.filter((ticket) => ticket.status !== "Resolved").length;
 
   return (
@@ -87,7 +87,7 @@ export function Tickets({ state, dispatch, navigate, readOnly }: ViewProps) {
           <ul className="queue">
             {filtered.map((ticket) => (
               <li key={ticket.id}>
-                <QueueItem ticket={ticket} selected={ticket.id === selected?.id} onSelect={() => setSelectedId(ticket.id)} />
+                <QueueItem ticket={ticket} selected={ticket.id === selected?.id} onSelect={() => navigate({view:"Tickets",item:ticket.id})} />
               </li>
             ))}
             {!filtered.length && <li className="empty ticket-empty">No tickets match these filters.</li>}
@@ -146,7 +146,7 @@ function TicketDetail({ ticket, state, dispatch, navigate, readOnly }: DetailPro
         </div>
         <h2>{ticket.subject}</h2>
         <p className="ticket-meta">
-          From <strong>{ticket.requester}</strong>, {ticket.requesterRole} · opened {new Date(ticket.openedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+          From <strong>{ticket.requester}</strong>, {ticket.requesterRole} · opened {new Date(ticket.openedAt).toLocaleString("en-US", { timeZone:"America/New_York", timeZoneName:"short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
         </p>
         <blockquote className="ticket-message">{ticket.body}</blockquote>
         {patient && (
@@ -266,12 +266,13 @@ function InvestigateStep({ ticket, dispatch, navigate, readOnly }: { ticket: Tic
   return (
     <div className="ticket-step">
       <h3><span className="step-num">2</span> Investigate</h3>
-      <p className="step-intro">Where to look. These links open the EHR in the right role and chart:</p>
+      <p className="step-intro">Open the records you need. Use Back to return to this ticket.</p>
       <ul className="where-to-look">
         {ticket.links.map((link) => (
           <li key={link.label}>
             <NavLink
-              target={{ view: link.view as View, patient: link.patientId, role: link.role as Role | undefined }}
+              target={{ view: link.view as View, patient: link.patientId, role: link.role as Role | undefined,
+                item: link.view === "In Basket" ? (ticket.id === "TKT-1042" ? "IB-001" : ticket.id === "TKT-1046" ? "IB-008" : undefined) : undefined }}
               navigate={navigate}
               icon="arrow"
             >

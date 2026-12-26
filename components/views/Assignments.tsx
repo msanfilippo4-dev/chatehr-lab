@@ -222,7 +222,7 @@ function linkTarget(step: GuideStep): NavTarget | null {
   if (!step.link) return null;
   const view = viewFromSlug(step.link.view);
   if (!view) return null;
-  return { view: view as View, patient: step.link.patient, role: roleFromSlug(step.link.role), tab: step.link.tab };
+  return { view: view as View, item: step.link.item ?? (view === "Tickets" ? step.text.match(/TKT-\d+/)?.[0] : undefined), patient: step.link.patient, role: roleFromSlug(step.link.role), tab: step.link.tab };
 }
 
 const lectureFor: Record<string,[number,string][]> = {
@@ -252,7 +252,7 @@ function Guide({ assignment, events, progress, navigate }: { assignment: CourseA
             {lectureFor[assignment.id].map(([week,label]) => <a key={week} href={"https://slides.fordms.com/w/"+week} target="_blank" rel="noreferrer">Week {week} · {label} ↗</a>)}
           </div>}
           {assignment.id === "FORDMS-A2" && <div className="critical-notice">
-            <strong>Practice boundary</strong> · These sample orders test decision support. A critical result needs direct clinical escalation under local policy. A task, an order or a voicemail alone cannot confirm that a clinician has assessed the patient. Use the case values only in FordMS.
+            <strong>Start with urgent care</strong> · For a critical result, contact the responsible clinician directly. After the handoff, use the sample orders to test the warnings. All calls and orders stay in FordMS.
           </div>}
         </div>
         {guide.parts.map((part, index) => (

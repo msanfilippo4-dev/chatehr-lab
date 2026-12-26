@@ -5,6 +5,8 @@ import type {
   MarAdministration, MarScanRecord, NoteVersion, Order, Patient, QueryRun, Referral, Role, SavedQueryDefinition, Task, Ticket, TicketCategory, TicketDraft, TicketPriority, WaitlistEntry,
 } from "../types";
 import { AUDIT_LIMIT } from "../types";
+import { medicationHold, slotState } from "../clinical/mar";
+import { bedsideReadings, simulatedResponse, urgentTask, validCriticalTask } from "../clinical/handoff";
 import { ticketContext } from "../seeds/tickets";
 
 export interface ActionMeta {
@@ -34,6 +36,8 @@ export type WorkspaceAction =
   | { type: "placeOrder"; order: Order; overrideReason?: string }
   | { type: "acknowledgeResult"; orderId: string }
   | { type: "reviewResult"; orderId: string; task: Task }
+  | { type: "callTeam"; id: string }
+  | { type: "draftTaskOutcome"; id: string; text: string }
   | { type: "toggleTask"; id: string }
   | { type: "routeMessage"; id: string; routedTo: string; categoryId?: string }
   | { type: "resolveMessage"; id: string }
@@ -151,7 +155,7 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
     case "rescheduleAppointment": {
       const existing = state.appointments.find((item) => item.id === action.id);
       if (!existing) return state;
-      const updated: Appointment = { ...existing, ...action.changes, status: "Scheduled", history: [...(existing.history ?? []), { at: meta.at, change: `Rescheduled from ${existing.date} ${existing.time} ${existing.provider}` }] };
+      const updated: Appointment = { ...existing, ...action.changes, patientId: existing.patientId, reminderSentAt: undefined, status: "Scheduled", history: [...(existing.history ?? []), { at: meta.at, change: `Rescheduled from ${existing.date} ${existing.time} ${existing.provider}` }] };
       const next = { ...state, appointments: state.appointments.map((item) => (item.id === action.id ? updated : item)) };
       return withAudit(next, meta, ACTION.RESCHEDULE_APPOINTMENT, `${updated.date} ${updated.time} ${updated.provider}`, updated.patientId, updated.id);
     }
@@ -183,13 +187,16 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
       const existingDraft = state.noteDrafts?.[action.patientId];
       const nextDrafts = { ...(state.noteDrafts ?? {}) };
       if (action.note.kind === "Amendment") {
-        if (existingDraft) nextDrafts[action.patientId] = { ...existingDraft, reason: "" };
+        if (existingDraft) nextDrafts[action.patientId] = { ...existingDraft, reason: "", amendId:undefined };
+      } else if (action.note.kind === "Draft") {
+        nextDrafts[action.patientId] = { ...existingDraft, subjective: action.note.subjective, objective: action.note.objective,
+          assessment: action.note.assessment, plan: action.note.plan, templateId: action.note.templateId, copiedFrom: action.note.copiedForwardFrom };
       } else {
         delete nextDrafts[action.patientId];
       }
       const next = updatePatient({ ...state, noteDrafts: nextDrafts }, action.patientId, (patient) => ({ ...patient, notes: [...patient.notes, action.note] }));
       const auditAction = action.note.kind === "Amendment" ? ACTION.AMEND_SIGNED_NOTE : action.note.kind === "Signed" ? ACTION.SIGNED_SOAP_NOTE : ACTION.DRAFT_SOAP_NOTE;
-      return withAudit(next, meta, auditAction, `${action.note.id}${action.note.copiedForwardFrom ? " · copied forward from " + action.note.copiedForwardFrom : ""}`, action.patientId, action.note.id);
+      return withAudit(next, meta, auditAction, `${action.note.id}${action.note.amendedNoteId ? " · amends " + action.note.amendedNoteId : ""}${action.note.copiedForwardFrom ? " · copied forward from " + action.note.copiedForwardFrom : ""}`, action.patientId, action.note.id);
     }
     case "cosignNote": {
       const next = updatePatient(state, action.patientId, (patient) => ({ ...patient, notes: patient.notes.map((note) => (note.id === action.noteId ? { ...note, cosignedBy: action.by, cosignedAt: meta.at } : note)) }));
@@ -204,13 +211,13 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
     }
     case "acknowledgeResult": {
       const order = state.orders.find((item) => item.id === action.orderId);
-      if (!order) return state;
+      if (!order || order.status !== "Final" || order.acknowledgedAt) return state;
       const next = { ...state, orders: state.orders.map((item) => (item.id === action.orderId ? { ...item, acknowledgedAt: meta.at, acknowledgedBy: meta.actor } : item)) };
       return withAudit(next, meta, ACTION.ACKNOWLEDGE_RESULT, `${order.name}: ${order.result ?? "result"}`, order.patientId, order.id);
     }
     case "reviewResult": {
       const order = state.orders.find((item) => item.id === action.orderId);
-      if (!order) return state;
+      if (!order || order.status !== "Final" || order.patientId !== action.task.patientId || !action.task.owner?.trim()) return state;
       const next = {
         ...state,
         orders: state.orders.map((item) => (item.id === action.orderId ? { ...item, status: "Reviewed" as const, acknowledgedAt: item.acknowledgedAt ?? meta.at, acknowledgedBy: item.acknowledgedBy ?? meta.actor } : item)),
@@ -218,10 +225,25 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
       };
       return withAudit(next, meta, ACTION.REVIEW_RESULT_FOLLOWUP, `${order.name} → task "${action.task.title}" owned by ${action.task.owner ?? "unassigned"}`, order.patientId, order.id);
     }
+    case "callTeam": {
+      const task = state.tasks.find(t => t.id === action.id);
+      if (!task || task.complete || task.handoff) return state;
+      const handoff = simulatedResponse(state,task);
+      if (!handoff) return state;
+      const next = { ...state, tasks: state.tasks.map(t => t.id === task.id ? { ...t, handoff } : t) };
+      return withAudit(next, meta, ACTION.UPDATE_TASK, "Simulated call · " + handoff, task.patientId, task.id);
+    }
+    case "draftTaskOutcome":
+      return { ...state, tasks: state.tasks.map(t => t.id === action.id && !t.complete ? { ...t, outcomeDraft: action.text } : t) };
     case "toggleTask": {
-      const task = state.tasks.find((item) => item.id === action.id);
-      const next = { ...state, tasks: state.tasks.map((item) => (item.id === action.id ? { ...item, complete: !item.complete } : item)) };
-      return withAudit(next, meta, ACTION.UPDATE_TASK, `${action.id} ${task?.complete ? "reopened" : "completed"}`, task?.patientId, action.id);
+      const task = state.tasks.find(t => t.id === action.id);
+      if (!task || (!task.complete && (!task.outcomeDraft?.trim() || (urgentTask(state,task) && !task.handoff)))) return state;
+      const updated: Task = task.complete
+        ? { ...task, complete: false, outcomeDraft: task.outcome, outcome: undefined, completedAt: undefined, completedBy: undefined }
+        : { ...task, complete: true, outcome: task.outcomeDraft!.trim(), outcomeDraft: undefined, completedAt: meta.at, completedBy: meta.actor };
+      const next = { ...state, tasks: state.tasks.map(t => t.id === task.id ? updated : t) };
+      const detail = task.complete ? "Reopened" : "Completed";
+      return withAudit(next, meta, ACTION.UPDATE_TASK, `${detail} · ${task.title} · ${updated.outcome ?? task.outcome ?? ""}`, task.patientId, task.id);
     }
     case "routeMessage": {
       const message = state.messages.find((item) => item.id === action.id);
@@ -277,8 +299,24 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
       const verdict = action.scan.blocking ? "HARD STOP" : action.scan.warnings.length ? `${action.scan.warnings.length} warning(s)` : "all rights verified";
       return withAudit(next, meta, ACTION.MAR_SCAN, `${marOrderLabel(state, action.scan.orderId)} @ ${action.scan.slot}: ${verdict}`, action.scan.patientId, `${action.scan.orderId}@${action.scan.slot}`);
     }
-    case "administerMedication": {
+    case "administerMedication":
+    case "holdMedication": {
       const record = action.administration;
+      const order = state.marOrders.find(o => o.id === record.orderId && o.patientId === record.patientId);
+      if (!order || state.marAdministrations.some(a => a.id === record.id)) return state;
+      if (record.slot === "PRN") {
+        if (!order.prn) return state;
+      } else {
+        const status = slotState(order, record.slot, state.marAdministrations);
+        if (!order.times.includes(record.slot) || (status !== "Due" && status !== "Overdue")) return state;
+      }
+      if (action.type === "holdMedication") {
+        if (record.outcome !== "Held" || !record.reason?.trim()) return state;
+        const next = { ...state, marAdministrations: [...state.marAdministrations, record] };
+        return withAudit(next, meta, ACTION.HOLD_MEDICATION, `${order.drug} @ ${record.slot} held: ${record.reason}`, record.patientId, record.id);
+      }
+      if (record.outcome === "Held" || medicationHold(order, bedsideReadings(state,record.patientId)[0])) return state;
+      if (record.outcome === "Given with override" && !record.reason?.trim()) return state;
       let next: EHRState = { ...state, marAdministrations: [...state.marAdministrations, record] };
       const label = marOrderLabel(state, record.orderId);
       next = withAudit(next, meta, ACTION.ADMINISTER_MEDICATION, `${label} @ ${record.slot} given ${record.simTime}${record.late ? " (late)" : ""}${record.painScore !== undefined ? ` · pain ${record.painScore}/10` : ""}`, record.patientId, record.id);
@@ -287,25 +325,27 @@ export function ehrReducer(state: EHRState, action: WorkspaceAction, meta: Actio
       }
       return next;
     }
-    case "holdMedication": {
-      const record = action.administration;
-      const next = { ...state, marAdministrations: [...state.marAdministrations, record] };
-      return withAudit(next, meta, ACTION.HOLD_MEDICATION, `${marOrderLabel(state, record.orderId)} @ ${record.slot} held: ${record.reason ?? "no reason"}`, record.patientId, record.id);
-    }
     case "documentFlowsheet": {
-      const next = { ...state, flowsheets: [...state.flowsheets, action.entry], tasks: action.task ? [...state.tasks, action.task] : state.tasks };
+      if (state.flowsheets.some(f => f.id === action.entry.id || (f.patientId === action.entry.patientId && f.time === action.entry.time)) || (action.task && action.task.patientId !== action.entry.patientId)) return state;
+      const next = { ...state, flowsheets: [...state.flowsheets, action.entry],
+        tasks: action.task ? [...state.tasks, { ...action.task, sourceFlowsheetId: action.entry.id }] : state.tasks };
       const entry = action.entry;
       return withAudit(next, meta, ACTION.DOCUMENT_FLOWSHEET, `Vitals at ${entry.time.slice(11, 16)}: EWS ${entry.ews ?? "?"}${entry.escalation ? ` · ${entry.escalation}` : ""}`, entry.patientId, entry.id);
     }
     case "completeInBasket": {
       const item = state.inBasket.find((row) => row.id === action.itemId);
-      if (!item || item.status === "Done") return state;
+      if (!item || (action.task && action.task.patientId !== item.patientId)) return state;
+      const critical = item.kind === "Result" && item.priority === "Critical";
+      // Older workspaces could mark a critical item done without assigning anyone.
+      const needsOwner = critical && !state.tasks.some(t => t.id === item.taskId && t.patientId === item.patientId);
+      if (item.status === "Done" && !needsOwner) return state;
+      if (critical && !validCriticalTask(action.task, item.patientId)) return state;
       const nextInBasketDrafts = { ...(state.inBasketDrafts ?? {}) };
       delete nextInBasketDrafts[item.id];
       let next: EHRState = {
         ...state,
         inBasketDrafts: nextInBasketDrafts,
-        inBasket: state.inBasket.map((row) => (row.id === item.id ? { ...row, status: "Done" as const, completedAt: meta.at, outcome: action.outcome, reply: action.reply, taskId: action.task?.id, reviewIssues: action.reviewIssues } : row)),
+        inBasket: state.inBasket.map((row) => (row.id === item.id ? { ...row, status: "Done" as const, completedAt: item.completedAt ?? meta.at, outcome: action.outcome, reply: action.reply, taskId: action.task?.id, reviewIssues: action.reviewIssues } : row)),
       };
       if (action.task) next = { ...next, tasks: [...next.tasks, { ...action.task }] };
       if (item.messageId) {

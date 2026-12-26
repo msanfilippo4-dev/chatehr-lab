@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { NavLink } from "@/components/ui/NavLink";
+import { bedsideReadings, bedsideSummary } from "@/lib/clinical/handoff";
 import { Icon } from "@/components/ui/Icon";
 import { InlineAlert, KpiRow, PageHeader, SimulationBadge, Status, Tip, type Tone } from "@/components/ui/primitives";
 import {
-  fiveRightsCheck, HOLD_REASONS, OVERRIDE_REASONS, SIM_CLOCK, slotState, toMinutes, type FiveRightsResult, type SlotState,
+  fiveRightsCheck, medicationHold, HOLD_REASONS, OVERRIDE_REASONS, SIM_CLOCK, slotState, toMinutes, type FiveRightsResult, type SlotState,
 } from "@/lib/clinical/mar";
 import { SIMULATION_DATE } from "@/lib/seed";
 import { drawerItems, INPATIENT_IDS, unitWristbands } from "@/lib/seeds/inpatient";
@@ -47,7 +49,8 @@ export function EMar(props: ViewProps) {
   return <EMarForPatient key={patient.id} {...props} inpatients={inpatients} />;
 }
 
-function EMarForPatient({ state, dispatch, patient, role, selectPatient, makeId, readOnly, inpatients }: ViewProps & { inpatients: Patient[] }) {
+function EMarForPatient({ state, dispatch, patient, role, navigate, selectPatient, makeId, readOnly, inpatients }: ViewProps & { inpatients: Patient[] }) {
+  const latest = bedsideReadings(state,patient.id)[0];
   const orders = state.marOrders.filter((order) => order.patientId === patient.id);
   const administrations = state.marAdministrations.filter((item) => item.patientId === patient.id);
   const todays = administrations.filter((item) => !item.date || item.date === SIMULATION_DATE);
@@ -114,10 +117,18 @@ function EMarForPatient({ state, dispatch, patient, role, selectPatient, makeId,
           { label: "Overrides in 48 h", value: counts.overrides, tone: counts.overrides ? "warn" : "good", note: "Warnings bypassed with a reason" },
         ]}
       />
+      <div className="mar-bedside">
+        <div><b>Last filed {latest ? latest.time.slice(11,16) : "· no observations"}</b>
+          {latest && <> · {bedsideSummary(latest)}</>}
+          {order?.parameters && <small>Recheck vital signs at the bedside before giving this dose.</small>}
+        </div>
+        <NavLink target={{view:"Flowsheets",role:"Nurse",patient:patient.id}} navigate={navigate} icon={null} className="text-link">Review flowsheet ›</NavLink>
+      </div>
       {order && dose && (
         <ScanPanel
           key={`${dose.orderId}@${dose.slot}`}
           order={order}
+          holdInstruction={medicationHold(order,latest)}
           slot={dose.slot}
           patient={patient}
           administrations={todays}
@@ -250,11 +261,11 @@ function SlotCell({ order, slot, administrations, selected, readOnly, onChoose }
       type="button"
       className={`cell-button ${STATE_CLASS[value]}${selected ? " cell-selected" : ""}`}
       aria-label={`Scan ${order.drug} at ${slot}`}
-      disabled={readOnly}
+      disabled={readOnly || value === "Future"}
+      title={value === "Future" ? "Outside the current medication pass" : undefined}
       onClick={() => onChoose({ orderId: order.id, slot })}
     >
-      {value === "Future" ? "Scheduled" : value}
-      <Icon name="scan" size={13} />
+      {value === "Future" ? "Scheduled" : <>{value} <Icon name="scan" size={13} /></>}
     </button>
   );
 }
@@ -301,12 +312,13 @@ function Legend() {
 
 type RecordInput = Omit<MarAdministration, "id" | "orderId" | "patientId" | "slot" | "recordedAt" | "simTime" | "performer">;
 
-function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, onRecord, onCancel }: {
+function ScanPanel({ order, slot, holdInstruction, patient, administrations, readOnly, onScan, onRecord, onCancel }: {
   order: MarOrder;
   slot: string;
   patient: Patient;
   administrations: MarAdministration[];
   readOnly: boolean;
+  holdInstruction?: string;
   onScan: (result: FiveRightsResult, wristbandId: string, itemId: string) => void;
   onRecord: (record: RecordInput, kind: "give" | "hold") => void;
   onCancel: () => void;
@@ -316,8 +328,8 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
   const [itemChoice, setItemChoice] = useState(items[0]?.id ?? "");
   const [wristbandId, setWristbandId] = useState<string | null>(null);
   const [result, setResult] = useState<{ check: FiveRightsResult; itemId: string } | null>(null);
-  const [holdReason, setHoldReason] = useState<string>(HOLD_REASONS[0]);
-  const [overrideReason, setOverrideReason] = useState<string>(OVERRIDE_REASONS[0]);
+  const [holdReason, setHoldReason] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
   const [overrideDetails, setOverrideDetails] = useState("");
   const [painScore, setPainScore] = useState("");
   const [error, setError] = useState("");
@@ -326,10 +338,18 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
   const wrongPatient = Boolean(wristband && (wristband.mrn !== patient.mrn || wristband.dob !== patient.dob || order.patientId !== patient.id));
   const needsPain = slot === "PRN" && Boolean(order.prn?.requiresPainScore);
 
-  function scanWristband() {
-    setWristbandId(wristbandChoice);
+  function clearDecision() {
+    setHoldReason("");
+    setOverrideReason("");
+    setOverrideDetails("");
+    setPainScore("");
     setResult(null);
     setError("");
+  }
+
+  function scanWristband() {
+    setWristbandId(wristbandChoice);
+    clearDecision();
   }
 
   function scanMedication() {
@@ -352,6 +372,7 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
   }
 
   function administerOverride() {
+    if (!overrideReason) { setError("Select the reason for overriding the warning."); return; }
     if (overrideDetails.trim().length < 15) { setError("Explain the override in at least 15 characters: what you verified and who approved it."); return; }
     if (needsPain && painScore === "") { setError("Record a pain score before giving a PRN pain medication."); return; }
     onRecord({
@@ -364,6 +385,7 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
   }
 
   function hold() {
+    if (!holdReason) { setError("Choose why this dose was held."); return; }
     onRecord({ ...base(), outcome: "Held", reason: holdReason, warnings: result?.check.warnings }, "hold");
   }
 
@@ -385,14 +407,16 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
           Wristband is {wristband.label} (MRN {wristband.mrn}); this MAR belongs to {patient.name} (MRN {patient.mrn}). Stop and rescan the correct wristband.
         </ScanBanner>
       )}
-      {!wrongPatient && result && <ResultBanner check={result.check} />}
+      {!wrongPatient && result && (result.check.blocking || !holdInstruction
+        ? <ResultBanner check={result.check} />
+        : <ScanBanner tone="warning" title="Hold and review">{result.check.warnings.join(" ")} {holdInstruction}</ScanBanner>)}
 
       <div className="scan-steps">
         <div className={`scan-step${wristbandId && !wrongPatient ? " done" : ""}`}>
           <span className="scan-step-number">1</span>
           <label>
             <span>Scan wristband</span>
-            <select aria-label="Scan wristband" value={wristbandChoice} onChange={(event) => { setWristbandChoice(event.target.value); setWristbandId(null); setResult(null); setError(""); }} disabled={readOnly}>
+            <select aria-label="Scan wristband" value={wristbandChoice} onChange={(event) => { setWristbandChoice(event.target.value); setWristbandId(null); clearDecision(); }} disabled={readOnly}>
               {unitWristbands.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </label>
@@ -403,7 +427,7 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
           <span className="scan-step-number">2</span>
           <label>
             <span>Scan medication</span>
-            <select aria-label="Scan medication" value={itemChoice} onChange={(event) => { setItemChoice(event.target.value); setResult(null); setError(""); }} disabled={readOnly || !wristbandId || wrongPatient}>
+            <select aria-label="Scan medication" value={itemChoice} onChange={(event) => { setItemChoice(event.target.value); clearDecision(); }} disabled={readOnly || !wristbandId || wrongPatient}>
               {items.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
           </label>
@@ -426,7 +450,12 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
               </select>
             </label>
           )}
-          {!result.check.needsOverride ? (
+          {holdInstruction ? (
+            <div className="decision-card hold">
+              <h3>Do not give this dose</h3>
+              <p>Check the current order with the prescriber. A matching barcode cannot clear a clinical hold.</p>
+            </div>
+          ) : !result.check.needsOverride ? (
             <div className="decision-card give">
               <h3>Bedside verification</h3>
               <p>Review the current assessment and hold parameters. Document only what was given in the simulation.</p>
@@ -439,6 +468,7 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
               <label className="field">
                 <span>Override reason</span>
                 <select aria-label="Override reason" value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} disabled={readOnly}>
+                  <option value="">Choose a reason</option>
                   {OVERRIDE_REASONS.map((reason) => <option key={reason}>{reason}</option>)}
                 </select>
               </label>
@@ -451,10 +481,11 @@ function ScanPanel({ order, slot, patient, administrations, readOnly, onScan, on
           )}
           <div className="decision-card hold">
             <h3>Hold the dose</h3>
-            <p>Document why it was not given; the next nurse and pharmacy will see it.</p>
+            <p>Record the reason here. Contact the prescriber or pharmacy separately.</p>
             <label className="field">
               <span>Hold reason</span>
               <select aria-label="Hold reason" value={holdReason} onChange={(event) => setHoldReason(event.target.value)} disabled={readOnly}>
+                <option value="">Choose a reason</option>
                 {HOLD_REASONS.map((reason) => <option key={reason}>{reason}</option>)}
               </select>
             </label>

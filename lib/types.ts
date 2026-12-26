@@ -45,6 +45,7 @@ export interface NoteVersion {
   assessment: string;
   plan: string;
   amendmentReason?: string;
+  amendedNoteId?: string;
   templateId?: string;
   copiedForwardFrom?: string;
   cosignedBy?: string;
@@ -81,6 +82,12 @@ export interface Task {
   complete: boolean;
   owner?: string;
   sourceOrderId?: string;
+  sourceFlowsheetId?: string;
+  handoff?: string;
+  outcomeDraft?: string;
+  outcome?: string;
+  completedBy?: string;
+  completedAt?: string;
 }
 
 export interface PortalMessage {
@@ -341,6 +348,7 @@ export interface MarOrder {
   times: string[];
   prn?: { indication: string; minHoursBetween: number; requiresPainScore: boolean };
   parameters?: string;
+  holdBelow?: { hr: number; sbp: number };
   orderedBy: string;
   notes?: string;
 }
@@ -579,6 +587,7 @@ export interface EHRState {
     plan: string;
     templateId?: string;
     copiedFrom?: string;
+    amendId?: string;
     verified?: boolean;
     reason?: string;
   }>;

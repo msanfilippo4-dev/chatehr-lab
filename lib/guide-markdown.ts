@@ -7,9 +7,9 @@ import { hrefFor, roleFromSlug, viewFromSlug } from "./navigation";
 
 export const PRODUCTION_ORIGIN = "https://fordms.com";
 
-function link(label: string, target: { view: string; patient?: string; role?: string; tab?: string }): string {
+function link(label: string, target: { view: string; patient?: string; role?: string; tab?: string; item?: string }): string {
   const view = viewFromSlug(target.view) ?? target.view;
-  const href = hrefFor({ view, patient: target.patient, role: roleFromSlug(target.role), tab: target.tab });
+  const href = hrefFor({ view, patient: target.patient, role: roleFromSlug(target.role), tab: target.tab, item: target.item });
   return `[${label}](${PRODUCTION_ORIGIN}${href})`;
 }
 

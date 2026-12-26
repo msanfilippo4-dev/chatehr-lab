@@ -207,7 +207,7 @@ export const seedPatients: Patient[] = [
     encounters: [
       { id: "ENC-003-1", date: "2026-03-10", type: "Office visit", provider: "Dr. Lin Chen", department: "Internal Medicine", reason: "Diabetes follow-up", status: "Completed" },
       { id: "ENC-003-2", date: "2026-09-14", type: "Office visit", provider: "Dr. Ravi Patel", department: "Family Medicine", reason: "Transfer of care; labs", status: "Completed" },
-      { id: "ENC-003-3", date: "2026-09-21", type: "Office visit", provider: "Dr. Ravi Patel", department: "Family Medicine", reason: "New to provider: hypertension and diabetes", status: "Scheduled" },
+      { id: "ENC-003-3", date: "2026-09-21", type: "Office visit", provider: "Dr. Ravi Patel", department: "Family Medicine", reason: "Review home blood pressure readings and diabetes", status: "Scheduled" },
     ],
     notes: [
       note({
@@ -245,7 +245,7 @@ export const seedPatients: Patient[] = [
       { code: "E55.9", display: "Vitamin D deficiency, unspecified", onset: "2025-07-22", status: "Active" },
     ],
     medications: [
-      { name: "Ferrous sulfate 325 mg tablet", sig: "1 tablet by mouth once daily with orange juice", status: "Active", dose: "325 mg", route: "PO", frequency: "Daily", prescriber: "Dr. Ravi Patel", indication: "Iron deficiency" },
+      { name: "Ferrous sulfate 325 mg tablet", sig: "1 tablet by mouth every other day with food and vitamin C", status: "Active", dose: "325 mg", route: "PO", frequency: "Every other day", prescriber: "Dr. Ravi Patel", indication: "Iron deficiency" },
       { name: "Cholecalciferol 2,000 unit capsule", sig: "1 capsule by mouth once daily", status: "Active", dose: "2,000 units", route: "PO", frequency: "Daily", prescriber: "Dr. Ravi Patel", indication: "Vitamin D deficiency" },
     ],
     allergies: [{ allergen: "No known drug allergies", reaction: "", severity: "None", type: "Allergy", verified: "2026-09-11" }],
@@ -447,7 +447,7 @@ export const seedPatients: Patient[] = [
     ],
     encounters: [
       { id: "ENC-007-1", date: "2026-03-30", type: "Office visit", provider: "Sam Brooks, NP", department: "Internal Medicine", reason: "Anxiety follow-up", status: "Completed" },
-      { id: "ENC-007-2", date: "2026-09-21", type: "Office visit", provider: "Sam Brooks, NP", department: "Internal Medicine", reason: "Medication check", status: "Scheduled" },
+      { id: "ENC-007-2", date: "2026-09-21", type: "Office visit", provider: "Dr. Lin Chen", department: "Internal Medicine", reason: "Medication check while Sam Brooks is away", status: "Scheduled" },
     ],
     notes: [
       note({

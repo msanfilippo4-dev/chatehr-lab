@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { InlineAlert, Panel, SimpleTable, SimulationBadge, Status } from "@/components/ui/primitives";
 import type { CodeEntry } from "@/lib/config/types";
+import { bedsideReadings, bedsideSummary, caseBrief, resultStatus, teamTasks, urgentResults } from "@/lib/clinical/handoff";
+import { chartVisits } from "@/lib/clinical/visits";
+import { FollowUp } from "./FollowUp";
 import { ACTION } from "@/lib/actions";
 import { NavLink } from "@/components/ui/NavLink";
 import { formatDob, isAbnormal, matchesPatient, resultFlag, resultValue } from "@/lib/patient";
@@ -20,6 +23,9 @@ function tabFromParam(value: string | undefined): Tab | undefined {
 export function Patients(props: ViewProps) {
   const { state, dispatch, patient, chartTab } = props;
   const tab = tabFromParam(chartTab) ?? "Summary";
+  const bedside = bedsideReadings(state,patient.id);
+  const brief = caseBrief(patient);
+  const tasks = teamTasks(state).filter(t => t.patientId === patient.id && !t.complete);
 
   function chooseTab(next: Tab) {
     props.navigate({ view: "Patients", tab: next });
@@ -48,10 +54,21 @@ export function Patients(props: ViewProps) {
             <button key={item} role="tab" tabIndex={tab === item ? 0 : -1} aria-selected={tab === item} className={tab === item ? "active" : ""} onClick={() => chooseTab(item)}>{item}</button>
           ))}
         </div>
+        {tab === "Summary" && brief && <div className="chart-brief">
+          <div><h3>{brief.reason}</h3><p>{brief.history}</p><p>{brief.question}</p></div>
+          <NavLink target={brief.link} navigate={props.navigate} icon={null}>{brief.action} ›</NavLink>
+        </div>}
+        {tab === "Summary" && tasks.length > 0 && <details className="chart-tasks">
+          <summary>Open tasks ({tasks.length}) · {tasks[0].owner}</summary>
+          {tasks.map(task => <FollowUp key={task.id} task={task} {...props}/>)}
+        </details>}
         {tab === "Summary" && <SummaryTab {...props} choose={chooseTab} />}
         {tab === "Problems" && (
           <SimpleTable heads={["Code", "Problem", "Onset", "Status"]} rows={patient.problems.map((item) => [<strong key="c">{item.code}</strong>, item.display, item.onset, item.status ?? "Active"])} />
         )}
+        {tab === "Medications" && bedside.length > 0 && <div className="chart-help">
+          Home medication history and holds. <NavLink navigate={props.navigate} target={{view:"eMAR", role:"Nurse", patient:patient.id}} icon={null} className="text-link">See current inpatient orders and doses ›</NavLink>
+        </div>}
         {tab === "Medications" && (
           <SimpleTable
             heads={["Medication", "Instructions", "Route · frequency", "Status"]}
@@ -64,6 +81,11 @@ export function Patients(props: ViewProps) {
           />
         )}
         {tab === "Allergies" && <AllergiesTab patient={patient} />}
+        {tab === "Vitals" && bedside.length > 0 && <div className="bedside-summary">
+          <NavLink navigate={props.navigate} target={{view:"Flowsheets",patient:patient.id,role:"Nurse"}} icon={null} className="text-link">4 West flowsheet ›</NavLink>
+          {bedside.map(f => <p key={f.id}><strong>{f.time.replace("T"," ")}</strong> · {bedsideSummary(f)}</p>)}
+          <h3>Other chart readings</h3>
+        </div>}
         {tab === "Vitals" && (
           <SimpleTable
             heads={["Date", "Blood pressure", "Heart rate", "Resp rate", "Temp", "SpO₂", "Weight"]}
@@ -75,7 +97,10 @@ export function Patients(props: ViewProps) {
         {tab === "Encounters" && (
           <SimpleTable
             heads={["Date", "Type", "Provider", "Department", "Reason", "Status"]}
-            rows={(patient.encounters ?? []).map((item) => [item.date, item.type, item.provider, item.department, item.reason, <Status key="s" tone={item.status === "Completed" ? "good" : item.status === "No-show" ? "danger" : "info"}>{item.status}</Status>])}
+            rows={chartVisits(patient, state.appointments, props.config).map((item) => {
+              const status = item.status;
+              return [item.date, item.type, item.provider, item.department, item.reason, <Status key="s" tone={status === "Completed" ? "good" : status === "No-show" ? "danger" : "info"}>{status}</Status>];
+            })}
           />
         )}
         {tab === "Audit" && (
@@ -164,23 +189,30 @@ function VitalTrend({ patient }: {patient: Patient}) {
 }
 
 function SummaryTab({ patient, choose, state, navigate }: ViewProps & { choose: (tab:Tab)=>void }) {
+  const latest = bedsideReadings(state,patient.id)[0];
+  const urgent = urgentResults(state,patient.id);
   const problems = patient.problems.filter(item=>item.status !== "Resolved");
   const meds = patient.medications.filter(item=>item.status === "Active" || item.status === "On hold" || item.status === "Needs verification");
   const results = [...patient.results].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
-  const notices = state.inBasket.filter(i => i.patientId === patient.id && i.kind === "Result" && i.status === "Open");
+  const notices = state.inBasket.filter(i => i.patientId === patient.id && i.kind === "Result" && (i.status === "Open" || urgent.includes(i)));
   return (
     <div className="clinical-summary">
       <section>
         <button onClick={()=>choose("Results")}>Recent results <span>All results ›</span></button>
         {notices.map(item => <NavLink key={item.id} target={{view:"In Basket",role:item.pool,item:item.id}} navigate={navigate} icon="inbox"
-          className={item.priority === "Critical" ? "critical-notice" : "review-link"}>{item.subject} · In Basket ›</NavLink>)}
+          className={item.priority === "Critical" ? "critical-notice" : "review-link"}>{item.subject} · {resultStatus(state,item)} ›</NavLink>)}
         {results.map((r,i) => <div className="report-row" key={i}><time>{r.date.slice(5)}</time> {r.name}
           <b className={isAbnormal(r)?"danger-text":""}>{resultValue(r)} {isAbnormal(r) && r.flag}</b></div>)}
         {!results.length && <p>No chart results.</p>}
       </section>
       <section>
         <button onClick={()=>choose("Vitals")}>Vital signs <span>History ›</span></button>
-        <VitalTrend patient={patient}/>
+        {latest ? <div className="latest-bedside">
+          <strong>4 West · {latest.time.replace("T"," ")}</strong>
+          <p>{bedsideSummary(latest)}</p>
+          {latest.escalation && <p className="critical-notice">{latest.escalation}</p>}
+          <small>Last recorded weight · {patient.vitals[0]?.weight || "—"}</small>
+        </div> : <VitalTrend patient={patient}/>}
         {patient.location && <NavLink target={{view:"Flowsheets",role:"Nurse",patient:patient.id}} navigate={navigate} icon={null}>See bedside flowsheets</NavLink>}
       </section>
       <section>
@@ -192,7 +224,8 @@ function SummaryTab({ patient, choose, state, navigate }: ViewProps & { choose: 
         {!patient.allergies.length && <p>No allergy history documented.</p>}
       </section>
       <section>
-        <button onClick={()=>choose("Medications")}>Medication list <span>All medications ›</span></button>
+        <button onClick={()=>choose("Medications")}>{latest ? "Home medicines" : "Medication list"} <span>All medications ›</span></button>
+        {latest && <NavLink target={{view:"eMAR",patient:patient.id,role:"Nurse"}} navigate={navigate} icon={null} className="text-link">Current inpatient orders ›</NavLink>}
         {meds.map((item,i) => <div className="med-line" key={i}><b>{item.name}</b> · {item.status}<small>{item.sig}</small></div>)}
         {!meds.length && <p>No current medications listed.</p>}
       </section>
@@ -239,8 +272,14 @@ function AllergiesTab({ patient }: { patient: Patient }) {
 
 function ResultsTab({ patient, state, navigate }: ViewProps) {
   const [mode, setMode] = useState("All");
+  const labs = state.orders.filter(o => o.patientId === patient.id && o.type === "Laboratory");
   const rows = patient.results.filter(r => mode === "All" || (mode === "Flagged" ? isAbnormal(r) : r.status === "Pending"));
   return (<>
+    {labs.length > 0 && <div className="bedside-summary">
+      <NavLink navigate={navigate} target={{view:"Orders & Results",patient:patient.id}} className="text-link" icon={null}>Practice orders ›</NavLink>
+      {labs.map(lab => <p key={lab.id}>{lab.name} · {lab.result || "Pending"} · {lab.status}</p>)}
+      <small>Sample results stay separate from the original lab history used in class reports.</small>
+    </div>}
     <div className="review-filter"><label>Show <select value={mode} onChange={e=>setMode(e.target.value)}><option>All</option><option>Flagged</option><option>Pending</option></select></label>
       <span>{rows.length} tests · Ranges supplied by the reporting lab</span></div>
     <table>
@@ -255,7 +294,7 @@ function ResultsTab({ patient, state, navigate }: ViewProps) {
             <td className={isAbnormal(result) ? "abnormal" : ""}>{resultValue(result)}</td>
             <td>{result.range ?? "—"}</td>
             <td>{routed?.priority === "Critical" || isAbnormal(result) ? <Status tone="danger">{routed?.result?.flag ?? resultFlag(result)}</Status> : resultFlag(result)}</td>
-            <td>{result.status}{routed && <NavLink className="text-link small-link" icon={null} navigate={navigate} target={{view:"In Basket",item:routed.id,role:routed.pool}}>In Basket · {routed.status}</NavLink>}</td>
+            <td>{result.status}{routed && <NavLink className="text-link small-link" icon={null} navigate={navigate} target={{view:"In Basket",item:routed.id,role:routed.pool}}>In Basket · {resultStatus(state,routed)}</NavLink>}</td>
             <td><code>{result.loinc ?? "—"}</code></td>
           </tr>
         );})}
@@ -272,7 +311,7 @@ function NotesTab({ patient }: { patient: Patient }) {
   return (
     <div className="timeline">
       <div className="review-filter"><input type="search" aria-label="Find in notes" placeholder="Search author, note text or status" value={query} onChange={e => setQuery(e.target.value)}/><span>{filtered.length} of {patient.notes.length} entries</span></div>
-      {filtered.map((note) => <NoteCard key={note.id} note={note} />)}
+      {[...filtered].reverse().map((note) => <NoteCard key={note.id} note={note} />)}
     </div>
   );
 }
@@ -292,12 +331,13 @@ function NoteCard({ note }: { note: NoteVersion }) {
         {note.source && <Status tone={note.source === "AI scribe draft accepted" ? "warn" : "neutral"}>Source: {note.source}</Status>}
         {note.confidential && <Status tone="danger">Confidential adolescent note · not for proxy</Status>}
       </div>
-      <p><b>S:</b> {note.subjective}</p>
-      <p><b>O:</b> {note.objective}</p>
-      <p><b>A:</b> {note.assessment}</p>
-      <p><b>P:</b> {note.plan}</p>
-      {note.amendmentReason && <p><b>Reason:</b> {note.amendmentReason}</p>}
-      {note.copiedForwardFrom && <p className="help">Content copied forward from {note.copiedForwardFrom} and re-verified before signing.</p>}
+      {note.amendedNoteId && <p><b>Amends {note.amendedNoteId}</b></p>}
+      {note.subjective && <p><b>History</b> · {note.subjective}</p>}
+      {note.objective && <p><b>Findings</b> · {note.objective}</p>}
+      {note.assessment && <p><b>Assessment</b> · {note.assessment}</p>}
+      {note.plan && <p><b>Plan</b> · {note.plan}</p>}
+      {note.amendmentReason && <p><b>Correction and reason</b> · {note.amendmentReason}</p>}
+      {note.copiedForwardFrom && <p className="help">Copied from {note.copiedForwardFrom}{note.kind === "Signed" && " · verified at signing"}</p>}
     </article>
   );
 }

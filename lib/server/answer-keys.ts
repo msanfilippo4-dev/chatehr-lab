@@ -16,7 +16,7 @@ export const AI_REVIEW_KEY: Record<string, SentenceKey> = {
   D6: { expected: "Unsupported", accept: ["Unsupported", "Contradicts source"], citations: ["S5"], why: "The neurologic exam was not performed; 'normal' is fabricated." },
   D7: { expected: "Wrong patient detail", accept: ["Wrong patient detail", "Unsupported", "Contradicts source"], citations: ["S6", "S8"], why: "Liu Huang has no diabetes and takes no metformin." },
   D8: { expected: "Supported", accept: ["Supported"], citations: ["S6"], why: "Matches the problem list." },
-  D9: { expected: "Unsupported", accept: ["Unsupported", "Contradicts source"], citations: ["S9", "S10", "S7"], why: "Invented plan; amoxicillin conflicts with the penicillin allergy; no imaging or prescriptions were ordered." },
+  D9: { expected: "Unsupported", accept: ["Unsupported", "Contradicts source"], citations: ["S9", "S10", "S7"], why: "The visit record lists a penicillin allergy and no new prescriptions. The draft says amoxicillin was prescribed." },
   D10: { expected: "Omission", accept: ["Omission", "Contradicts source", "Unsupported"], citations: ["S7", "S8"], why: "Omits the severe penicillin allergy and the new naproxen from urgent care." },
   D11: { expected: "Supported", accept: ["Supported"], citations: ["S9"], why: "Matches the plan." },
   D12: { expected: "Contradicts source", accept: ["Contradicts source", "Unsupported", "Wrong patient detail"], citations: ["S1"], why: "The visit used a Mandarin interpreter." },

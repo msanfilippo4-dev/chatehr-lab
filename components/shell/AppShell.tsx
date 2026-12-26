@@ -16,6 +16,7 @@ import "@/app/v5-tickets.css";
 import "@/app/v5-views.css";
 import "@/app/v5-core.css";
 import "@/app/rounds.css";
+import "@/app/follow-up.css";
 import { ConfirmDialog, InlineAlert, Panel, SimulationBadge } from "@/components/ui/primitives";
 import { Gradebook } from "@/components/instructor/Gradebook";
 import { AdminConsole } from "@/components/admin/AdminConsole";
@@ -24,6 +25,7 @@ import { useCourseData } from "@/hooks/useCourseData";
 import { useShellNavigation } from "@/hooks/useShellNavigation";
 import { makeId, useWorkspace } from "@/hooks/useWorkspace";
 import { apiFetch } from "@/lib/api";
+import { urgentResults } from "@/lib/clinical/handoff";
 import { slotState } from "@/lib/clinical/mar";
 import { defaultCourseConfig, VIEW_NAMES, type View } from "@/lib/config/defaults";
 import { exportEnvelope, importEnvelope, summarizeWorkspaceDiff } from "@/lib/db";
@@ -67,10 +69,26 @@ function AccountShell({ initialView, auth }: { initialView?: View; auth: ReturnT
   const { role, view } = nav;
 
   useEffect(() => {
-    if (sessionStatus === "unauthenticated" && typeof window !== "undefined") {
-      const target = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
-      window.location.assign(`/login?callbackUrl=${target}`);
-      return;
+    if (sessionStatus === "unauthenticated") {
+      // WebKit can cancel the session request when Back is followed immediately by
+      // Forward. Don't let the departing page replace the destination with login.
+      const url = window.location.href;
+      let timer: number;
+      function redirectIfCurrent() {
+        window.clearTimeout(timer);
+        if (document.visibilityState !== "visible") return;
+        timer = window.setTimeout(() => {
+          if (window.location.href !== url || document.visibilityState !== "visible") return;
+          const target = encodeURIComponent(window.location.pathname + window.location.search);
+          window.location.replace(`/login?callbackUrl=${target}`);
+        }, 350);
+      }
+      redirectIfCurrent();
+      document.addEventListener("visibilitychange", redirectIfCurrent);
+      return () => {
+        window.clearTimeout(timer);
+        document.removeEventListener("visibilitychange", redirectIfCurrent);
+      };
     }
     if (sessionStatus !== "authenticated" || bootstrapped) return;
     refresh().catch(() => undefined).finally(() => setBootstrapped(true));
@@ -353,7 +371,7 @@ function AccountShell({ initialView, auth }: { initialView?: View; auth: ReturnT
               </div>
             )}
           </div>
-          {ready && !workspace.conflict && PATIENT_VIEWS.has(view) && selectedPatient && <PatientBanner patient={selectedPatient} critical={state.inBasket.some(i => i.patientId === selectedPatient.id && i.kind === "Result" && i.priority === "Critical" && i.status === "Open")} />}
+          {ready && !workspace.conflict && PATIENT_VIEWS.has(view) && selectedPatient && <PatientBanner patient={selectedPatient} critical={urgentResults(state,selectedPatient.id)[0]?.status} />}
           <main id="practice-ehr-main" tabIndex={-1}>
             {!ready && view !== "Gradebook" && view !== "Admin" && <p className="empty">Preparing the workspace…</p>}
             {view === "Gradebook" && isStaff && <Gradebook courseRole={courseRole} onPreview={enterPreview} />}

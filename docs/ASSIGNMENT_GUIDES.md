@@ -18,7 +18,7 @@ You are the clinical informatics analyst at Fordham Health; your manager is Dana
 ### Part 1: Read the ticket and open the chart (about 15 min)
 
 1. Open the Tickets queue and read TKT-1047 from Maria Diaz. You do not have to resolve it for A1; it frames the problem.
-   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst)
+   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst&item=TKT-1047)
    - You should see: Ten tickets. TKT-1047, "Two charts for Liu Huang…", is tagged A1.
 2. Switch to the Front Desk role and open Liu Huang (MRN 6105100). The link does this for you; you can also search "Liu" in Patients and click Liu Huang. ✓ *(checked automatically)*
    - Link: [Open Liu Huang in Patients](https://fordms.com/?view=chart&patient=PT-001&role=front-desk)
@@ -103,12 +103,29 @@ In 150–250 words, explain which identity evidence drove your MPI decision, how
 
 ### Your situation
 
-Monday morning, Dana Okafor forwards three tickets with a note: "All three landed over the weekend. Work them like a clinician first, then tell me why our system let it happen." Marcus Reed's critical potassium (6.1 mmol/L) sat in an inbox from Saturday to Monday (TKT-1042). Jordan Park, the 4 West charge nurse, says the scanner keeps flagging Sofia Petrov's metoprolol and night shift overrides it (TKT-1041). Dr. Lin Chen wants to know who changed his note on Liu Huang (TKT-1043). Resolve at least two of the three.
+It’s Monday morning. The lab called about Marcus Reed’s potassium on Saturday. Check whether anyone spoke to him before moving on to the other two cases. Resolve at least two tickets and tell the people who reported them what you found.
 
-### Part 1: Note integrity (Dr. Chen's ticket) (about 25 min)
+### Part 1: The critical potassium (Dana's ticket) (about 30 min)
+
+1. Read the Saturday lab report and check who received the call.
+   - Link: [Review Marcus Reed’s result](https://fordms.com/?view=in-basket&patient=PT-002&role=physician&item=IB-001)
+   - You should see: IB-001 "CRITICAL: Potassium 6.1 mmol/L" for Marcus Reed, received Saturday 8:05 a.m., recipient Sam Brooks, NP (out of office, no delegate set).
+2. Choose the clinician who can respond now. Review the task and click Complete. Use Call clinician to simulate the handoff, then record the outcome. ✓ *(checked automatically)*
+   - You should see: The result stays on the Worklist until the team records an outcome.
+3. Open Orders & Results for Marcus Reed. Set Order type to Medication and choose Lisinopril 10 mg tablet.
+   - Link: [Open Marcus Reed's orders](https://fordms.com/?view=orders&patient=PT-002&role=physician)
+   - You should see: An amber "Interaction warning" box: recent potassium is high; an override reason would be required.
+4. Leave the warning without overriding it. For the order-entry exercise, submit a basic metabolic panel and a complete blood count as two separate laboratory orders. Check the sample results. ✓ *(checked automatically)*
+   - You should see: Two sample reports appear under Orders and results. The original critical result is still in the chart.
+5. Open TKT-1042, triage it, record the evidence you used (the In Basket item, the lab comment, the routing note), and resolve it with a root cause, fix, notification list, and message to Dana. ✓ *(checked automatically)*
+   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst&item=TKT-1042)
+
+> **Analyst tip:** Acknowledgment shows someone saw the report. Before closing the task, confirm who took the call, how the patient was reached and what happened next.
+
+### Part 2: Note integrity (Dr. Chen's ticket) (about 25 min)
 
 1. Open TKT-1043 in Tickets. In Step 1 (Triage), choose a category, priority, and owner, then click Save triage. ✓ *(checked automatically)*
-   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst)
+   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst&item=TKT-1043)
    - You should see: The ticket status changes from New to Triaged.
 2. Open Liu Huang's Notes tab as Physician/APP and read both signed notes.
    - Link: [Open Liu Huang's notes](https://fordms.com/?view=chart&patient=PT-001&role=physician&tab=notes)
@@ -116,29 +133,12 @@ Monday morning, Dana Okafor forwards three tickets with a note: "All three lande
 3. Open Encounter and write today's SOAP note using only the Chart evidence panel. Fill all four sections and click Sign note. ✓ *(checked automatically)*
    - Link: [Open Liu Huang's encounter](https://fordms.com/?view=encounter&patient=PT-001&role=physician)
    - You should see: "Note signed. Signed content cannot be edited; use an amendment for corrections."
-4. Type an amendment reason (for example, clarify that the neurologic exam was not performed) and click Add amendment. ✓ *(checked automatically)*
+4. Select the signed note you just wrote. State the correction and why it matters, then choose Add amendment. ✓ *(checked automatically)*
    - You should see: "Amendment added. The original signed note remains in history."
 5. Back in TKT-1043, tick the evidence you actually checked (Step 2), then complete Step 3: root cause, fix, who to notify, and a short message to Dr. Chen. Click Resolve ticket. ✓ *(checked automatically)*
    - You should see: The ticket shows Resolved with your root cause.
 
-> **Analyst tip:** Signed notes are legal records: nobody edits them after signature. Corrections are amendments by the author that point back to the original. When a note says something the author never typed, check the note's source before suspecting a person.
-
-### Part 2: The critical potassium (Dana's ticket) (about 30 min)
-
-1. Switch to Physician/APP and open the In Basket. Select the Results folder.
-   - Link: [Open the physician In Basket](https://fordms.com/?view=in-basket&role=physician)
-   - You should see: IB-001 "CRITICAL: Potassium 6.1 mmol/L" for Marcus Reed, received Saturday 8:05 a.m., recipient Sam Brooks, NP (out of office, no delegate set).
-2. Select the item, choose "Acknowledge and create follow-up task", pick an owner and due date, and click Complete. ✓ *(checked automatically)*
-   - You should see: The item moves to Done and the new task appears in the Worklist under My tasks.
-3. Open Orders & Results for Marcus Reed. Set Order type to Medication and choose Lisinopril 10 mg tablet.
-   - Link: [Open Marcus Reed's orders](https://fordms.com/?view=orders&patient=PT-002&role=physician)
-   - You should see: An amber "Interaction warning" box: recent potassium is high; an override reason would be required.
-4. Do not override. Change the medication to Sodium zirconium cyclosilicate 10 g oral packet (a potassium binder) and click Submit simulated order. Then set Order type to Laboratory, choose Basic metabolic panel, and submit again. ✓ *(checked automatically)*
-   - You should see: "Order placed." then "Laboratory order placed. A simulated final result is now waiting for acknowledgment."
-5. Open TKT-1042, triage it, record the evidence you used (the In Basket item, the lab comment, the routing note), and resolve it with a root cause, fix, notification list, and message to Dana. ✓ *(checked automatically)*
-   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst)
-
-> **Analyst tip:** "Acknowledged" means someone saw it. "Closed" means a named person owns the next action and it has a due date. Critical results also need a route that works when the ordering clinician is away: a delegate, a pool, or a phone call to the covering provider.
+> **Analyst tip:** Check the source of the signed note and its edit history. An amendment should show exactly what changed and leave the original visible.
 
 ### Part 3: Barcode scanning on the eMAR (Jordan's ticket) (about 30 min)
 
@@ -150,13 +150,13 @@ Monday morning, Dana Okafor forwards three tickets with a note: "All three lande
 3. Scan the correct wristband (Sofia Petrov · Rm 415-A). In Scan medication, choose Metoprolol succinate ER 25 mg and click Scan.
    - You should see: A red LOOK-ALIKE DRUG hard stop: succinate ER is not the ordered tartrate.
 4. Scan Metoprolol tartrate 50 mg instead. ✓ *(checked automatically)*
-   - You should see: An amber DOSE MISMATCH warning (50 mg scanned, 25 mg ordered) plus a LATE warning. Giving it now would require an override reason.
-5. Decide. Hold the dose with a reason (for example "Wrong strength dispensed; pharmacy notified"), or override with a specific reason if you can defend it. ✓ *(checked automatically)*
+   - You should see: The package contains 50 mg for a 25 mg order. The 09:00 dose is late.
+5. Review the latest blood pressure and the hold instructions. If the strength is unverified or a hold limit is met, hold the dose, document why and contact the right team. ✓ *(checked automatically)*
    - You should see: The 09:00 cell shows Held (or Override) and your entry appears in the Administration history.
 6. Read the Administration history below the grid: three earlier overrides. Then resolve TKT-1041 in Tickets with evidence, root cause, fix, and a message to Jordan. ✓ *(checked automatically)*
-   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst)
+   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst&item=TKT-1041)
 
-> **Analyst tip:** When staff override the same warning every shift, the warning is usually right and the process around it is broken. Look upstream (pharmacy stocking, product build) before you blame the scanner or the nurses.
+> **Analyst tip:** Compare the package with the order, then look for a pattern in the history. What could pharmacy change before the next dose?
 
 ### Part 4: Route a patient message (about 10 min)
 
@@ -228,7 +228,7 @@ It is the week before month-end close. Tanya Williams, the billing and coding ma
    - Link: [Open the quality panel in Analytics](https://fordms.com/?view=analytics&role=analyst)
    - You should see: The week of Sep 14 jumps from 61% to about 90% when the new row is included.
 4. Resolve TKT-1045 in Tickets with the evidence you used, the root cause, and a message to Rosa that explains what to tell leadership. ✓ *(checked automatically)*
-   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst)
+   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst&item=TKT-1045)
 
 > **Analyst tip:** When a measure moves sharply the same week a build changed, suspect the measurement first. Check the definition, the data element it reads, and whether documentation moved.
 
@@ -244,7 +244,7 @@ It is the week before month-end close. Tanya Williams, the billing and coding ma
 4. Open the Denials tab. Select one CO-16 denial (for example Noah Williams, CLM-26-0388), read the plain-language reason, choose an action, and write a note (for a CO denial, the patient cannot be billed). ✓ *(checked automatically)*
    - You should see: The claim moves to Denial worked with your action and note.
 5. Look across all three CO-16 denials and the Elena Garcia edit: what do they share? Resolve TKT-1044 with evidence, root cause, fix, and a message to Tanya. ✓ *(checked automatically)*
-   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst)
+   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst&item=TKT-1044)
 
 > **Analyst tip:** Working denials one by one treats symptoms. If every denial shares an ordering provider and a missing field, the fix is in the build (order favorites, required fields), with a scrubber rule as the safety net.
 
@@ -284,33 +284,33 @@ In 200–300 words: (1) compare your two reconciliation decisions; (2) state the
 
 ### Your situation
 
-The steering committee meets Friday. Fordham Health wants to turn on AI-drafted patient replies and ambient AI notes in every clinic next month, the same month barcode medication administration (BCMA) goes live on 4 West. This morning Dr. Ravi Patel reported drafts that tell patients to stop medications (TKT-1046). Dana needs three things from you: a sentence-level safety review of a real AI draft, a judgment on the drafted replies clinicians are sending, and a go/no-go recommendation she can defend.
+Dr. Patel found a draft that told a patient to stop taking a medicine. On Friday the clinic will decide whether to use draft replies and visit notes more widely. Compare Liu Huang’s summary with her visit record, review two patient replies and tell the committee what is safe to use. Include the barcode rollout on 4 West in your recommendation.
 
-### Part 1: Sentence-level review of an AI visit summary (about 35 min)
+### Part 1: Check Liu Huang’s visit summary (about 35 min)
 
-1. Open AI Review as Analyst. The source encounter is on the left (lines S1–S10); the AI draft is on the right, split into twelve numbered sentences.
+1. Open AI Review as Analyst. Read the visit record first. Compare each of the twelve sentences with the numbered source lines.
    - Link: [Open the AI draft review](https://fordms.com/?view=ai-review&patient=PT-001&role=analyst)
    - You should see: Twelve sentences, each marked "Not reviewed".
 2. Click each sentence. Choose Supported, Unsupported, Contradicts source, Wrong patient detail, or Omission, and choose the source line that proves it (or "No source").
    - You should see: The counter reaches "12 of 12 classified".
-3. Choose a disposition and write a reviewer note naming the most serious error. Click Finish review. ✓ *(checked automatically)*
+3. Decide what should happen to the draft. Explain the most serious error in your reviewer note, then click Finish review. ✓ *(checked automatically)*
    - You should see: "Review recorded." You will not see an answer key; your instructor sees your accuracy.
 
-> **Analyst tip:** Read the source first, then the draft. A fluent sentence is not evidence. Watch for laterality, mechanism, invented exams or plans, details from another patient, and safety facts that are silently left out.
+> **Analyst tip:** Check which shoulder hurts, what the clinician examined and which orders were placed. Look for details that belong to another patient.
 
-### Part 2: Oversee AI-drafted replies (about 20 min)
+### Part 2: Check replies before sending (about 20 min)
 
 1. Switch to Physician/APP, open the In Basket, and select the AI Draft Replies folder.
-   - Link: [Open AI-drafted replies](https://fordms.com/?view=in-basket&role=physician)
-   - You should see: Drafted replies for Marcus Reed and Grace Kim (and more in the Nurse pool) marked "AI-drafted reply · review before sending".
-2. For at least two drafts: compare the draft with the patient's message and chart, tick every issue you find, and choose Send as drafted, Edit and send, Discard and write own reply, or Discard and route to clinician. Click Complete. ✓ *(checked automatically)*
+   - Link: [Review draft replies](https://fordms.com/?view=in-basket&patient=PT-002&role=physician&item=IB-008)
+   - You should see: The physician inbox includes drafts for Marcus Reed and Grace Kim. The nursing inbox has two more.
+2. Review at least two drafts. Compare each with the message and chart. Mark any errors, decide how to respond and click Complete. Check for a documented refill decision before saying a prescription was sent. ✓ *(checked automatically)*
    - You should see: Each reviewed item moves to Done with your decision.
 3. Resolve TKT-1046 in Tickets with evidence, root cause, fix, and a message to Dr. Patel. ✓ *(checked automatically)*
-   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst)
+   - Link: [Open the Tickets queue](https://fordms.com/?view=tickets&role=analyst&item=TKT-1046)
 
-> **Analyst tip:** The clinician who clicks Send owns the reply. A good guardrail makes the safe path the easy path: block medication-change advice, require an edit or attestation, and monitor what is sent unedited.
+> **Analyst tip:** Could a patient act on this message before a clinician calls? Check for changes to medicines and promises the team has not made.
 
-### Part 3: Readiness and the go-live recommendation (about 35 min)
+### Part 3: Decide what is ready for use (about 35 min)
 
 1. Switch to Implementation Lead and open Implementation. Read the evidence on all eight domains.
    - Link: [Open the readiness board](https://fordms.com/?view=implementation&role=implementation-lead)

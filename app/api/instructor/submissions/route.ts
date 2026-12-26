@@ -10,7 +10,7 @@ import { queryParam } from "@/lib/server/validation";
 import type { EHRState } from "@/lib/types";
 
 function extractClinicalArtifacts(assignmentId: string, workspace: EHRState | null) {
-  if (!workspace) return { notes: [], tickets: [] };
+  if (!workspace) return { notes: [], tickets: [], followUps: [] };
   const code = assignmentId.replace("FORDMS-", "");
   const notes = assignmentId === "FORDMS-A2"
     ? (workspace.patients ?? [])
@@ -27,6 +27,7 @@ function extractClinicalArtifacts(assignmentId: string, workspace: EHRState | nu
           assessment: note.assessment,
           plan: note.plan,
           amendmentReason: note.amendmentReason ?? null,
+          amendedNoteId: note.amendedNoteId ?? null,
           copiedForwardFrom: note.copiedForwardFrom ?? null,
           cosignedBy: note.cosignedBy ?? null,
         })))
@@ -42,7 +43,14 @@ function extractClinicalArtifacts(assignmentId: string, workspace: EHRState | nu
       investigationNote: ticket.investigationNote ?? null,
       resolution: ticket.resolution ?? null,
     }));
-  return { notes, tickets };
+  const followUps = code === "A2" ? (workspace.tasks ?? []).filter(task =>
+    task.sourceFlowsheetId || (workspace.inBasket ?? []).some(item =>
+      item.priority === "Critical" && item.patientId === task.patientId && item.taskId === task.id)
+  ).map(task => ({
+    id: task.id, patient: workspace.patients?.find(p => p.id === task.patientId)?.name ?? task.patientId,
+    title: task.title, owner: task.owner, handoff: task.handoff, outcome: task.outcome, complete: task.complete,
+  })) : [];
+  return { notes, tickets, followUps };
 }
 
 export async function GET(request: Request) {

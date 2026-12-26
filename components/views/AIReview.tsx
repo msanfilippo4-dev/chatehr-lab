@@ -67,7 +67,7 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
       return;
     }
     if (!disposition) {
-      setMessage({ text: "Choose a disposition.", tone: "error" });
+      setMessage({ text: "Choose what to do with the draft.", tone: "error" });
       return;
     }
     if (disposition === "Accept without changes" && flagged.length) {
@@ -110,7 +110,7 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
         <SourceCard />
         <section className="card ai-draft-card">
           <div className="ai-draft-head">
-            <h2>AI draft · visit summary · unsigned</h2>
+            <h2>Draft visit summary · unsigned</h2>
             <span className="ai-counter" aria-live="polite">{count} of {total} classified</span>
           </div>
           <p className="help">Liu Huang · MRN 6105100 · generated from the 9/21 encounter. Click a sentence to classify it.</p>
@@ -152,7 +152,7 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
           <h2>Finish the review</h2>
           <LabelSummary classes={classes} />
           <label className="field ticket-field">
-            <span>Disposition</span>
+            <span>What should happen to this draft?</span>
             <select aria-label="Disposition" value={disposition} onChange={(event) => updateDraft({ disposition: event.target.value })} disabled={readOnly}>
               <option value="">Choose a disposition</option>
               {AI_REVIEW_DISPOSITIONS.map((item) => <option key={item}>{item}</option>)}
@@ -178,7 +178,7 @@ export function AIReview({ state, dispatch, makeId, readOnly }: ViewProps) {
 function SourceCard() {
   return (
     <section className="card source-card">
-      <h2>Source encounter evidence</h2>
+      <h2>Visit record</h2>
       <p className="help">Dr. Lin Chen · Internal Medicine · 9/21/2026 · in-person follow-up</p>
       <ol className="source-lines">
         {AI_SOURCE_LINES.map((line) => (

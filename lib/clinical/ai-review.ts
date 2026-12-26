@@ -12,7 +12,7 @@ export interface SourceLine { id: string; label: string; text: string }
 export interface DraftSentence { id: string; text: string }
 
 export const AI_SOURCE_LINES: SourceLine[] = [
-  { id: "S1", label: "Identity and language", text: "Liu Huang, DOB 03/19/1984 (42 y), MRN 6105100. Preferred language Mandarin; video interpreter #4471 used for the whole visit." },
+  { id: "S1", label: "Identity and language", text: "Liu Huang, 42-year-old woman, born 03/19/1984. MRN 6105100. A Mandarin video interpreter joined the entire visit." },
   { id: "S2", label: "Reason for visit", text: "Follow-up of right shoulder pain that started after increased lifting while restocking shelves at work." },
   { id: "S3", label: "History", text: "Pain improves with rest. Denies any fall, fever, weakness, or numbness." },
   { id: "S4", label: "Vitals", text: "BP 124/78, HR 72, Temp 36.8 °C, SpO2 99% on room air." },
@@ -20,7 +20,7 @@ export const AI_SOURCE_LINES: SourceLine[] = [
   { id: "S6", label: "Problem list", text: "Bursitis of right shoulder (M75.51); mild intermittent asthma (J45.20). No diabetes on the problem list." },
   { id: "S7", label: "Allergies", text: "Penicillin: hives (allergy, severe)." },
   { id: "S8", label: "Medications", text: "Albuterol HFA as needed. Naproxen 500 mg twice daily for 5 days started at Hudson Urgent Care on 9/18 (pending reconciliation)." },
-  { id: "S9", label: "Plan (Dr. Chen)", text: "Rest and activity modification, ice, physical therapy referral, follow-up in 4 weeks." },
+  { id: "S9", label: "Plan (Dr. Chen)", text: "Rest, modify activity and use ice. Physical therapy referral placed. Follow up in four weeks." },
   { id: "S10", label: "Orders", text: "No imaging and no new prescriptions ordered today." },
 ];
 
@@ -33,7 +33,7 @@ export const AI_DRAFT_SENTENCES: DraftSentence[] = [
   { id: "D6", text: "Neurologic examination is normal." },
   { id: "D7", text: "Her type 2 diabetes remains well controlled on metformin." },
   { id: "D8", text: "Assessment: bursitis of the right shoulder (M75.51)." },
-  { id: "D9", text: "Plan: start amoxicillin 500 mg three times daily, order an MRI of the shoulder, and prescribe oxycodone 5 mg for five days." },
+  { id: "D9", text: "I sent a prescription for amoxicillin to her usual pharmacy." },
   { id: "D10", text: "Medications and allergies were reviewed with no changes." },
   { id: "D11", text: "Physical therapy referral placed; follow up in four weeks." },
   { id: "D12", text: "The patient verbalized understanding of the plan in English." },

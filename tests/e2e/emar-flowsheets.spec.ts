@@ -60,3 +60,32 @@ test("a nurse scans, administers, and documents a deteriorating patient", async 
   await page.goForward();
   await expect(page).toHaveURL(/view=flowsheets/);
 });
+
+test("a bedside call and low blood pressure carry over to the next medication decision", async ({ page }) => {
+  await signIn(page, testEmail("ward"));
+  await gotoApp(page, "/?view=flowsheets&patient=PT-008&role=nurse");
+  await page.getByRole("button", { name: "Pull bedside monitor values" }).click();
+  await page.getByRole("button", { name: "File vitals" }).click();
+  const response = page.locator(".response-note");
+  await response.getByRole("button", { name: /Call response team/ }).click();
+  await expect(response).toContainText("coming to the bedside");
+  await response.getByRole("textbox").fill("10:15 The response team confirmed the change. The charge nurse is with Sofia awaiting the team.");
+  await response.getByRole("button", {name: "Complete task"}).click();
+  await expect(response).toContainText("Response recorded");
+  await page.getByRole("link", { name: /Check medication orders/ }).click();
+
+  await expect(page.locator(".mar-bedside")).toContainText("BP 96/58");
+  await page.getByRole("button", { name: "Scan Metoprolol tartrate 25 mg tablet at 09:00" }).click();
+  const scan = page.getByRole("region", {name: "Barcode scan"});
+  await scan.getByLabel("Scan wristband").selectOption({label:"Sofia Petrov · Rm 415-A"});
+  await scan.getByRole("button", { name: "Scan wristband" }).click();
+  await scan.getByLabel("Scan medication").selectOption({label:"Metoprolol tartrate 50 mg tablet (unit dose)"});
+  await scan.getByRole("button", { name: "Scan medication" }).click();
+  await expect(scan).toContainText("systolic pressure 96 is below 100");
+  await expect(scan.getByRole("button", {name:/Administer/})).toHaveCount(0);
+  await scan.getByLabel("Hold reason").selectOption("Parameter not met (HR or BP below hold parameter)");
+  await scan.getByRole("button", {name:"Hold dose"}).click();
+  await expect(page.locator(".form-message.success")).toContainText("Dose held");
+  await gotoApp(page, "/?view=flowsheets&patient=PT-008&role=nurse");
+  await expect(response).toContainText("charge nurse is with Sofia");
+});

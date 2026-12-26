@@ -43,7 +43,7 @@ export function scopedReset(state: EHRState, assignment: CourseAssignment, actor
     next = {
       ...next,
       orders: [],
-      tasks: fresh.tasks,
+      tasks: [...fresh.tasks, ...state.tasks.filter(task => task.sourceFlowsheetId)],
       messages: fresh.messages,
       patients: next.patients.map((patient) => ({ ...patient, notes: patient.notes.filter((note: NoteVersion) => note.kind !== "Draft") })),
       marAdministrations: fresh.marAdministrations,

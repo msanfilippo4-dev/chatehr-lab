@@ -5,7 +5,35 @@ test("a student closes the clinical loops for FORDMS-A2", async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page, testEmail("a2"));
 
-  // Part 1: note integrity (Dr. Chen's ticket) — sign and amend a note via a deep link.
+  // Part 1: confirm the urgent handoff before practicing order entry.
+  await gotoApp(page, "/?view=in-basket&role=physician");
+  await page.getByRole("button", { name: "Results", exact: true }).click();
+  await page.getByRole("button", { name: /^Marcus Reed — CRITICAL/ }).click();
+  await page.getByLabel("Action", { exact: true }).selectOption("Acknowledge and create follow-up task");
+  await page.getByLabel("Task owner").selectOption("Dr. Lin Chen");
+  await page.getByRole("button", { name: "Complete", exact: true }).click();
+  await expect(page.locator(".form-message.success", { hasText: "Completed" }).first()).toBeVisible();
+
+  const follow = page.locator(".ib-linked-task");
+  await expect(follow).toContainText("Follow-up open");
+  await follow.getByRole("button", { name: /Call clinician/ }).click();
+  await expect(follow).toContainText("Dr. Lin Chen read back");
+  await follow.getByRole("textbox").fill("10:15 Dr. Chen read back the result and spoke with Marcus by phone for immediate assessment.");
+  await follow.getByRole("button", { name: "Complete task" }).click();
+  await expect(follow).toContainText("Follow-up complete");
+  await gotoApp(page, "/?view=in-basket&role=physician&patient=PT-002&item=IB-001");
+  await expect(follow).toContainText("spoke with Marcus");
+  await gotoApp(page, "/?view=orders&patient=PT-002&role=physician");
+  await page.getByLabel("Medication", { exact: true }).selectOption("Lisinopril 10 mg tablet");
+  await expect(page.getByText("Interaction warning")).toBeVisible();
+  await page.getByLabel("Order type", { exact: true }).selectOption("Laboratory");
+  for (const name of ["Basic metabolic panel", "Complete blood count"]) {
+    await page.getByLabel("Test", { exact: true }).selectOption(name);
+    await page.getByRole("button", { name: "Submit simulated order" }).click();
+    await expect(page.locator(".form-message.success", { hasText: "Laboratory order placed" }).first()).toBeVisible();
+  }
+
+  // Part 2: note integrity (Dr. Chen's ticket) — sign and amend a note via a deep link.
   await gotoApp(page, "/?view=encounter&patient=PT-001&role=physician");
   await expect(page.getByLabel("Select simulated role")).toHaveValue("Physician/APP");
   await page.getByLabel("S · subjective").fill("Right shoulder pain after increased lifting, improves with rest. No fall, fever, weakness, or numbness. Mandarin interpreter used.");
@@ -21,25 +49,6 @@ test("a student closes the clinical loops for FORDMS-A2", async ({ page }) => {
     evidence: ["Note NOTE-SEED-001B metadata: source 'AI scribe draft accepted', signed 9/14 at 16:05", "No edit or amendment exists after the 9/14 signature"],
     notify: ["HIM record integrity"],
   });
-
-  // Part 2: the critical potassium — In Basket follow-up, orders with the interaction warning.
-  await gotoApp(page, "/?view=in-basket&role=physician");
-  await page.getByRole("button", { name: "Results", exact: true }).click();
-  await page.getByRole("button", { name: /^Marcus Reed — CRITICAL/ }).click();
-  await page.getByLabel("Action", { exact: true }).selectOption("Acknowledge and create follow-up task");
-  await page.getByLabel("Task owner").selectOption("Dr. Lin Chen");
-  await page.getByRole("button", { name: "Complete", exact: true }).click();
-  await expect(page.locator(".form-message.success", { hasText: "Completed" }).first()).toBeVisible();
-
-  await gotoApp(page, "/?view=orders&patient=PT-002&role=physician");
-  await page.getByLabel("Medication", { exact: true }).selectOption("Lisinopril 10 mg tablet");
-  await expect(page.getByText("Interaction warning")).toBeVisible();
-  await page.getByLabel("Medication", { exact: true }).selectOption("Sodium zirconium cyclosilicate 10 g oral packet");
-  await page.getByRole("button", { name: "Submit simulated order" }).click();
-  await expect(page.locator(".form-message.success", { hasText: "Order placed" }).first()).toBeVisible();
-  await page.getByLabel("Order type", { exact: true }).selectOption("Laboratory");
-  await page.getByRole("button", { name: "Submit simulated order" }).click();
-  await expect(page.locator(".form-message.success", { hasText: "Laboratory order placed" }).first()).toBeVisible();
 
   // Part 3: eMAR barcode scanning for Sofia Petrov's metoprolol.
   await gotoApp(page, "/?view=emar&patient=PT-008&role=nurse");
@@ -76,6 +85,6 @@ test("a student closes the clinical loops for FORDMS-A2", async ({ page }) => {
   await page.locator(".assignment-list button", { hasText: "A2" }).click();
   await expect(page.locator(".assignment-header")).toContainText("10/10 · 100%");
   await expect(page.locator(".guide-part.complete")).toHaveCount(3);
-  await submitAssignment(page, "FORDMS-A2", "TKT-1041: the scanner is correct. The drawer holds only metoprolol tartrate 50 mg tablets for a 25 mg order, so every scan flags a dose mismatch and three overrides in 48 hours show staff working around it; the fix is pharmacy stocking of the 25 mg unit dose. On the eMAR I held the 09:00 dose after the wrong-patient and look-alike hard stops and the dose mismatch. Acknowledging Marcus Reed's potassium only shows someone saw it; the follow-up task with an owner and due date closes the loop, and the portal message now has an owner.");
+  await submitAssignment(page, "FORDMS-A2", "TKT-1041: the scanner is correct. The drawer holds only metoprolol tartrate 50 mg tablets for a 25 mg order, so every scan flags a dose mismatch and three overrides in 48 hours show staff working around it; the fix is pharmacy stocking of the 25 mg unit dose. On the eMAR I held the 09:00 dose after the wrong-patient and look-alike hard stops and the dose mismatch. Acknowledging Marcus Reed's potassium only shows someone saw it; I confirmed the clinician received it and spoke with Marcus before closing the task, and the portal message now has an owner.");
   await expect(page.locator(".assignment-header")).toContainText("Submitted v1");
 });

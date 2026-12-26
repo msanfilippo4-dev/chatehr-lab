@@ -46,7 +46,7 @@ export function useShellNavigation({ initialView, viewsFor, isStaff, onOpenChart
     const patientId = target.patient ?? current.patientId;
     const chartTab = view === "Patients" ? target.tab : undefined;
     const assignment = target.assignment ?? (view === "Assignments" && mode === "none" ? undefined : current.assignment);
-    const item = view === "In Basket" ? target.item : undefined;
+    const item = view === "In Basket" || view === "Tickets" ? target.item : undefined;
     const next: NavState = { role, view, patientId, chartTab, item, assignment };
     navRef.current = next;
     setNav(next);
