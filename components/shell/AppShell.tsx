@@ -69,27 +69,6 @@ function AccountShell({ initialView, auth }: { initialView?: View; auth: ReturnT
   const { role, view } = nav;
 
   useEffect(() => {
-    if (sessionStatus === "unauthenticated") {
-      // WebKit can cancel the session request when Back is followed immediately by
-      // Forward. Don't let the departing page replace the destination with login.
-      const url = window.location.href;
-      let timer: number;
-      function redirectIfCurrent() {
-        window.clearTimeout(timer);
-        if (document.visibilityState !== "visible") return;
-        timer = window.setTimeout(() => {
-          if (window.location.href !== url || document.visibilityState !== "visible") return;
-          const target = encodeURIComponent(window.location.pathname + window.location.search);
-          window.location.replace(`/login?callbackUrl=${target}`);
-        }, 350);
-      }
-      redirectIfCurrent();
-      document.addEventListener("visibilitychange", redirectIfCurrent);
-      return () => {
-        window.clearTimeout(timer);
-        document.removeEventListener("visibilitychange", redirectIfCurrent);
-      };
-    }
     if (sessionStatus !== "authenticated" || bootstrapped) return;
     refresh().catch(() => undefined).finally(() => setBootstrapped(true));
   }, [sessionStatus, bootstrapped, refresh]);
@@ -245,12 +224,30 @@ function AccountShell({ initialView, auth }: { initialView?: View; auth: ReturnT
     refresh().catch(() => undefined);
   }
 
-  if (sessionStatus === "loading" || sessionStatus === "unauthenticated" || (sessionStatus === "authenticated" && !bootstrapped)) {
+  // A canceled WebKit history navigation can interrupt the browser session
+  // lookup. Leave the destination intact. Protected requests still go through
+  // the server's login redirect, and no workspace is shown without a session.
+  if (sessionStatus === "unauthenticated") {
+    return <main id="practice-ehr-main" className="loading-main">
+      <Panel title="FordMS" subtitle="We couldn’t confirm your session">
+        <p className="empty">Try loading the page again. If your session expired, sign in to return to this screen.</p>
+        <div className="button-row">
+          <button type="button" className="primary" onClick={() => window.location.reload()}>Try again</button>
+          <button type="button" onClick={() => {
+            const target = encodeURIComponent(window.location.pathname + window.location.search);
+            window.location.assign(`/login?callbackUrl=${target}`);
+          }}>Sign in</button>
+        </div>
+      </Panel>
+    </main>;
+  }
+
+  if (sessionStatus === "loading" || !bootstrapped) {
     return (
       <div className="app-shell">
         <main id="practice-ehr-main" tabIndex={-1} className="loading-main">
-          <Panel title="FordMS" subtitle={sessionStatus === "unauthenticated" ? "Redirecting to course sign in" : "Loading your Fordham course workspace"}>
-            <p className="empty">{sessionStatus === "unauthenticated" ? "Signing you in with your Fordham account…" : "Connecting to your course account…"}</p>
+          <Panel title="FordMS" subtitle="Loading your Fordham course workspace">
+            <p className="empty">Connecting to your course account…</p>
           </Panel>
         </main>
       </div>

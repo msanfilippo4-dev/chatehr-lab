@@ -59,6 +59,7 @@ test("a nurse scans, administers, and documents a deteriorating patient", async 
   await expect(page).toHaveURL(/view=emar/);
   await page.goForward();
   await expect(page).toHaveURL(/view=flowsheets/);
+  await expect(page.getByRole("form", {name:"Document vitals"})).toBeVisible();
 });
 
 test("a bedside call and low blood pressure carry over to the next medication decision", async ({ page }) => {
